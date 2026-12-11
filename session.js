@@ -161,6 +161,15 @@ async function loadLog() {
   drawWeek();
 }
 
+// The log travels in the song's zip: out as it is, in added to this browser's.
+hooks.sessionLog = () => session.log.slice();
+hooks.sessionsIn = (list) => {
+  session.log = Listen.mergeLog(session.log, Array.isArray(list) ? list : []);
+  try { localStorage.setItem("arranger.sessions", JSON.stringify(session.log)); } catch (e) { /* no storage here */ }
+  if (state.shelf.db) shelfWrite(() => state.shelf.db.doc("coach/sessions").set({ list: session.log, updated: new Date().toISOString() }));
+  drawWeek();
+};
+
 function logSession(entry) {
   session.log = [...session.log, entry].slice(-120);
   try { localStorage.setItem("arranger.sessions", JSON.stringify(session.log)); } catch (e) { /* no storage here */ }
@@ -178,7 +187,7 @@ function drawWeek() {
 // Look through the shelf for mastered songs that are due again. Only the full score's practice counts.
 async function findDue() {
   const db = state.shelf.db;
-  if (!db) return;
+  if (!db) { await findDueHere(); return; }
   const key = state.shelf.songs.map((x) => x.id).join(",") + "|" + today();
   if (key === session.dueFor) return;
   session.dueFor = key;
@@ -197,11 +206,32 @@ async function findDue() {
   drawDue();
 }
 
+// Where there is no shelf: songs whose practice is in this browser (played here, or brought in a zip). The song
+// itself is not kept here, so the button asks for its file.
+async function findDueHere() {
+  if (!hooks.practiceHere) return;
+  const key = (state.filename || "") + "|" + today();
+  if (key === session.dueFor) return;
+  session.dueFor = key;
+  const found = [];
+  for (const [file, docs] of Object.entries(await hooks.practiceHere())) {
+    if (file === state.filename) continue;
+    for (const doc of docs) {
+      const d = Listen.due(doc, coach.settings.days, today());
+      if (d.due) { found.push({ file, title: file.replace(/\.[^.]+$/, ""), since: d.since }); break; }
+    }
+  }
+  session.due = found;
+  drawDue();
+}
+
 function drawDue() {
   const list = $("due-songs");
-  list.replaceChildren(...session.due.filter((d) => d.id !== state.shelf.song).map((d) =>
+  list.replaceChildren(...session.due.filter((d) => d.file ? d.file !== state.filename : d.id !== state.shelf.song).map((d) =>
     el("li", {}, el("span", { text: `Due to come back: ${d.title} (last played ${d.since} days ago)` }),
-      el("button", { class: "btn small", type: "button", text: "Open", onclick: () => openFromShelf(d.id) }))));
+      d.file
+        ? el("button", { class: "btn small", type: "button", text: "Open its file…", title: "Open the song's zip (or its score) with Open a score…", onclick: () => $("file-original").click() })
+        : el("button", { class: "btn small", type: "button", text: "Open", onclick: () => openFromShelf(d.id) }))));
 }
 
 // ---------------------------------------------------------------- wiring

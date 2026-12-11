@@ -346,6 +346,43 @@ const Listen = (() => {
     return "again";
   }
 
+  // ---- Practice from two computers, put together. Nothing is lost, and a day counted on both counts once.
+  //   A trouble spot on the same bars on both: the one practised more lately wins (on the same day, the one that
+  //   came clean, then the faster). Passes are kept once each, the last 40.
+  function mergeProgress(a, b) {
+    if (!a) return b || null;
+    if (!b) return a;
+    const cleanDays = [...new Set([...(a.cleanDays || []), ...(b.cleanDays || [])])].sort();
+    const passes = new Map();
+    for (const p of [...(a.passes || []), ...(b.passes || [])]) passes.set(`${p.at}|${p.kind}|${p.from}|${p.to}`, p);
+    const later = (s, t) => {
+      if ((s.seen || "") !== (t.seen || "")) return (s.seen || "") > (t.seen || "");
+      if (!!s.done !== !!t.done) return !!s.done;
+      return (s.speed || 0) > (t.speed || 0);
+    };
+    const spots = new Map();
+    for (const s of [...(a.spots || []), ...(b.spots || [])]) {
+      const k = `${s.from}-${s.to}`;
+      if (!spots.has(k) || later(s, spots.get(k))) spots.set(k, s);
+    }
+    return {
+      ...a, ...b,
+      label: b.label || a.label || "",
+      cleanDays,
+      passes: [...passes.values()].sort((p, q) => (p.at < q.at ? -1 : p.at > q.at ? 1 : 0)).slice(-40),
+      spots: [...spots.values()].sort((p, q) => p.from - q.from || p.to - q.to),
+      reviews: Math.max(a.reviews || 0, b.reviews || 0),
+      updated: [a.updated || "", b.updated || ""].sort().pop(),
+    };
+  }
+
+  // Two logs of sessions put together: each session once, by when it started, the last 120.
+  function mergeLog(a, b) {
+    const all = new Map();
+    for (const x of [...(a || []), ...(b || [])]) all.set(x.at, x);
+    return [...all.values()].sort((p, q) => (p.at < q.at ? -1 : p.at > q.at ? 1 : 0)).slice(-120);
+  }
+
   // ---- Sessions.
   // A session sized to the time there is: Hands (the scale), Comp (a left-hand pattern on a loop), Tune (the
   // arrangement) and Play (improvising). Hands is never more than three minutes; the tune gets the most.
@@ -423,7 +460,7 @@ const Listen = (() => {
     return parts.join(" ");
   }
 
-  return { RULES, WORDS, REVIEW_GAPS, sessionPlan, due, newBit, handOf, barAt, moments, pitchName, waitingFor, octaveWords, slipText, wrongCount, score, evenness, soloStats, waiter, allowed, cleanPlay, spotsIn, mergeSpots, drillStep, barList, say };
+  return { RULES, WORDS, REVIEW_GAPS, mergeProgress, mergeLog, sessionPlan, due, newBit, handOf, barAt, moments, pitchName, waitingFor, octaveWords, slipText, wrongCount, score, evenness, soloStats, waiter, allowed, cleanPlay, spotsIn, mergeSpots, drillStep, barList, say };
 })();
 
 if (typeof module !== "undefined") module.exports = Listen;

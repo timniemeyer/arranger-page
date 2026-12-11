@@ -461,7 +461,8 @@ function drawPractice() {
     : "No trouble spots yet. Connect the keyboard above the score and play along: bars that go wrong are listed here to drill.";
   $("practice-kept").textContent = coach.key && coach.key.onShelf
     ? "Kept with this song on the shelf, so it follows you between computers."
-    : state.shelf.db ? "Kept in this browser only. Put the song on the shelf and it follows you between computers." : "Kept in this browser only.";
+    : state.shelf.db ? "Kept in this browser only. Put the song on the shelf and it follows you between computers."
+    : "Kept in this browser only. To take it to another computer: Download this song (under The Original), then open that zip there with Open a score…. Your practice is added to what is there.";
   $("wait").disabled = !state.result || state.result.empty;
   if (hooks.practiceDrawn) hooks.practiceDrawn();
 }
@@ -514,6 +515,59 @@ function saveProgress() {
   if (k.onShelf) shelfWrite(() => state.shelf.db.doc(`${SHELF}/${k.song}/practice/${k.version}`).set(doc));
   else store.set("practice:" + k.song + "/" + k.version, doc);
 }
+
+// ---------------------------------------------------------------- practice that travels in the song's zip
+
+// All the practice kept in this browser for the song open (every version and view), and the log of sessions.
+hooks.practiceOut = async () => {
+  const progress = {};
+  const k = coach.key || progressKey();
+  if (!k.onShelf) {
+    const prefix = "practice:" + k.song + "/";
+    for (const key of await store.keys(prefix)) {
+      const doc = await store.get(key);
+      if (doc) progress[key.slice(prefix.length)] = doc;
+    }
+  }
+  // What is open now, even if it has not reached the store yet.
+  if (coach.key && coach.doc) progress[coach.key.version] = Listen.mergeProgress(progress[coach.key.version], JSON.parse(JSON.stringify(coach.doc)));
+  return { kind: "arranger-practice", version: 1, made: new Date().toISOString(), song: state.meta.title || state.filename || "",
+           progress, sessions: hooks.sessionLog ? hooks.sessionLog() : [] };
+};
+
+// A zip's practice, added to what this browser has for the same song. Says in words what came in.
+hooks.practiceIn = async (zipped) => {
+  if (!zipped || zipped.kind !== "arranger-practice") return "";
+  const song = "here:" + (state.filename || "");
+  let days = 0, spots = 0;
+  for (const [version, doc] of Object.entries(zipped.progress || {})) {
+    if (!doc || typeof doc !== "object") continue;
+    const key = "practice:" + song + "/" + version;
+    const merged = Listen.mergeProgress({ ...emptyProgress(), ...((await store.get(key)) || {}) }, { ...emptyProgress(), ...doc });
+    await store.set(key, merged);
+    days = Math.max(days, merged.cleanDays.length);
+    spots += merged.spots.filter((s) => !s.done).length;
+  }
+  if (hooks.sessionsIn) hooks.sessionsIn(zipped.sessions || []);
+  coach.key = null;                    // read again from the store, with what came in
+  await songCheck();
+  if (!Object.keys(zipped.progress || {}).length) return "";
+  return `Your practice from the zip is added in` + (days ? `: clean plays on ${days} day${days === 1 ? "" : "s"}` : "")
+    + (spots ? `${days ? "," : ":"} ${spots} trouble spot${spots === 1 ? "" : "s"} to drill` : "") + ".";
+};
+
+// Songs with practice in this browser, for old songs coming back where there is no shelf.
+hooks.practiceHere = async () => {
+  const found = {};
+  for (const key of await store.keys("practice:here:")) {
+    const rest = key.slice("practice:here:".length);
+    const cut = rest.lastIndexOf("/");
+    const file = rest.slice(0, cut), version = rest.slice(cut + 1);
+    if (version.includes("--")) continue;      // only the full score's practice counts
+    (found[file] = found[file] || []).push(await store.get(key));
+  }
+  return found;
+};
 
 // The song or version open may have changed: fetch its progress. Called often, and does nothing when it has not.
 async function songCheck() {

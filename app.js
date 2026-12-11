@@ -72,6 +72,17 @@ const store = {
       });
     } catch (e) { return null; }
   },
+  // Every key that starts with `prefix`, e.g. all of one song's practice.
+  async keys(prefix) {
+    if (!this.db) return [];
+    try {
+      return await new Promise((resolve, reject) => {
+        const req = this.db.transaction("kv").objectStore("kv").getAllKeys(IDBKeyRange.bound(prefix, prefix + "\uffff"));
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    } catch (e) { return []; }
+  },
   async set(key, value) {
     if (!this.db) return;
     try {
@@ -235,9 +246,42 @@ async function openSongZip(bytes, filename) {
   state.zip = { name: filename.replace(/\.zip$/i, ""), versions: song.versions };
   loadRecipeText(song.versions[0].text);
   drawZipVersions();
+  leaveShelfSong();                    // a song opened from a file is not the shelf's: its practice is kept here
+  const brought = song.practice && hooks.practiceIn ? await hooks.practiceIn(JSON.parse(song.practice)) : "";
   const others = song.versions.length - 1;
   return `Opened ${scoreName}` + (song.midi ? " with its MIDI file" : "") + `. On the score: ${song.versions[0].name}.`
-    + (others ? ` The other ${others === 1 ? "version is" : others + " versions are"} under "Start from a recipe…".` : "");
+    + (others ? ` The other ${others === 1 ? "version is" : others + " versions are"} under "Start from a recipe…".` : "")
+    + (brought ? " " + brought : "");
+}
+
+// "Download this song" where there is no shelf (the practice page): the score, its MIDI file, the versions it came
+// with, the cards on the score now as the working copy, and the practice kept for it in this browser. Opened on
+// another computer with "Open a score…", the practice is added to what is there.
+async function songZipHere() {
+  const stem = fileStem();
+  const files = {};
+  files[state.filename] = state.bytes;
+  if (state.midi) files[state.filename.replace(/\.[^.]+$/, "") + ".mid"] = state.midi;
+  const used = new Set();
+  const add = (name, text) => {
+    let n = name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Version";
+    while (used.has(n)) n += " (2)";
+    used.add(n);
+    files[`Versions/${stem} - ${n} (recipe).toml`] = text;
+  };
+  add("Working copy", state.web.recipe_to_toml(JSON.stringify(state.moves), state.meta.title || "", state.meta.subtitle || "", state.meta.composer || ""));
+  for (const v of (state.zip && state.zip.versions) || []) if (v.name !== "Working copy") add(v.name, v.text);
+  if (hooks.practiceOut) files["Practice/practice.json"] = JSON.stringify(await hooks.practiceOut(), null, 1);
+  return zipFromTexts(files);
+}
+
+async function downloadHere() {
+  if (!state.info) return;
+  try {
+    await save(fileStem() + " (song and practice).zip", await songZipHere(), "application/zip");
+  } catch (e) {
+    status("Could not gather the song: " + lastLine(e), "bad");
+  }
 }
 
 // The zip's versions, as a group of their own at the top of "Start from a recipe…".
@@ -290,6 +334,7 @@ function showInfo(info) {
   for (const line of info.lines) {
     list.append(el("li", {}, el("span", { text: line.name }), el("span", { class: "meta", text: `${line.notes} notes  ${line.low}–${line.high}` })));
   }
+  $("song-download").hidden = !!state.shelf.db;
   if (hooks.info) hooks.info(info);
 }
 
@@ -1398,6 +1443,7 @@ async function setUpShelf() {
   } catch (e) { state.shelf.db = state.shelf.assets = null; }
   if (!state.shelf.db || !state.shelf.assets) return;   // no shelf here: everything else works as before
   $("shelf-section").hidden = false;
+  $("song-download").hidden = true;                      // the shelf has its own
   $("stays-here").textContent = "Files saved here go to your computer's downloads. The song shelf above keeps songs with the page.";
   const late = setTimeout(() => { $("shelf-now").textContent = "The shelf cannot be reached yet."; }, 10000);
   state.shelf.db.collection(SHELF).orderBy("updated", "desc").onSnapshot((snap) => {
@@ -1632,6 +1678,15 @@ async function downloadSong() {
       const m = v.meta || {};
       files[`Versions/${stem} - ${name} (recipe).toml`] = state.web.recipe_to_toml(JSON.stringify(await versionMoves(v)), m.title || song.title, m.subtitle || "", m.composer || "");
     }
+    // The practice kept with the song on the shelf goes too, so it can be added in on the practice page.
+    const progress = {};
+    try {
+      for (const d of (await state.shelf.db.collection(`${SHELF}/${song.id}/practice`).get()).docs) progress[d.id] = d.data();
+    } catch (e) { /* the song goes without it */ }
+    if (Object.keys(progress).length || (hooks.practiceOut && song.id === state.shelf.song)) {
+      const out = hooks.practiceOut ? await hooks.practiceOut() : { kind: "arranger-practice", version: 1, progress: {} };
+      files["Practice/practice.json"] = JSON.stringify({ ...out, progress: { ...progress, ...out.progress } }, null, 1);
+    }
     await save(stem + " (from the shelf).zip", zipFromTexts(files), "application/zip");
   } catch (e) {
     status("Could not gather the song: " + lastLine(e), "bad");
@@ -1656,6 +1711,7 @@ $("shelf-name-ok").addEventListener("click", keepNamed);
 $("shelf-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); keepNamed(); } if (e.key === "Escape") $("shelf-name-row").hidden = true; });
 $("shelf-name-cancel").addEventListener("click", () => { $("shelf-name-row").hidden = true; });
 $("shelf-download").addEventListener("click", downloadSong);
+$("song-download").addEventListener("click", downloadHere);
 
 // ---------------------------------------------------------------- style versions
 //
