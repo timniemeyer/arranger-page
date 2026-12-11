@@ -216,6 +216,21 @@ const Listen = (() => {
     return w;
   }
 
+  // A key's name as the page writes notes elsewhere: C4 is middle C.
+  const KEY_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+  function pitchName(pitch) { return KEY_NAMES[((pitch % 12) + 12) % 12] + (Math.floor(pitch / 12) - 1); }
+
+  // What Wait for me is still waiting for at its place, in words: "right hand A4; left hand D3, A3".
+  function waitingFor(w) {
+    if (!w.now) return "";
+    const said = [];
+    for (const hand of ["right", "left"]) {
+      const left = w.now.notes.filter((n) => n.hand === hand && w.need.has(n.pitch)).map((n) => n.pitch).sort((a, b) => a - b);
+      if (left.length) said.push(hand + " hand " + left.map(pitchName).join(", "));
+    }
+    return said.join("; ");
+  }
+
   // A clean play, for "mastered": the whole song, both hands, full speed, not stopped, and no more than
   // about one bar in `oneIn` marked.
   function allowed(total, oneIn) { return Math.round(total / Math.max(1, oneIn)); }
@@ -354,7 +369,7 @@ const Listen = (() => {
     return parts.join(" ");
   }
 
-  return { RULES, WORDS, REVIEW_GAPS, sessionPlan, due, newBit, handOf, barAt, moments, score, evenness, soloStats, waiter, allowed, cleanPlay, spotsIn, mergeSpots, drillStep, barList, say };
+  return { RULES, WORDS, REVIEW_GAPS, sessionPlan, due, newBit, handOf, barAt, moments, pitchName, waitingFor, score, evenness, soloStats, waiter, allowed, cleanPlay, spotsIn, mergeSpots, drillStep, barList, say };
 })();
 
 if (typeof module !== "undefined") module.exports = Listen;

@@ -319,7 +319,7 @@ function startWait() {
   $("wait").classList.add("on");
   try { state.osmd.cursor.reset(); } catch (e) { /* no cursor */ }
   waitShow();
-  listenSay(coach.names.length ? "Waiting for you: the place moves on when the right notes are played." : "Waiting, but no keyboard is connected yet.");
+  listenSay(coach.names.length ? `Waiting for you. First: ${Listen.waitingFor(coach.wait.w)}. (C4 is middle C.)` : "Waiting, but no keyboard is connected yet.");
 }
 
 function waitShow() {
@@ -347,12 +347,20 @@ function soundOtherHand(fromQ, toQ) {
 function waitPress(pitch) {
   const wt = coach.wait, before = wt.w.now;
   const got = wt.w.press(pitch);
+  // Said in words each time, so a wrong note is never only a flicker: what was heard, and what is waited for.
+  const heard = Listen.pitchName(pitch) + (pitch === 60 ? " (middle C)" : "");
   if (got === "wrong") {
     $("sheet").classList.add("slip");
     setTimeout(() => $("sheet").classList.remove("slip"), 180);
+    listenSay(`Heard ${heard}: not a note of this place. Waiting for: ${Listen.waitingFor(wt.w)}. (C4 is middle C.)`);
+    return;
+  }
+  if (got === "part" || got === "again") {
+    listenSay(`Got ${heard}. Still waiting for: ${Listen.waitingFor(wt.w)}.`);
     return;
   }
   if (got !== "moved") return;
+  listenSay(wt.w.done ? "" : `Got it. Next: ${Listen.waitingFor(wt.w)}.`);
   const out = state.result;
   soundOtherHand(before.q, wt.w.done ? barEnd(out, wt.to) : wt.w.now.q);
   if (!wt.w.done) { waitShow(); return; }
