@@ -20,6 +20,7 @@ const state = {
   talk: [],                     // what was asked in words and what came back
   pending: null,                // {before} while a suggestion is showing and not yet kept
   asking: null,                 // the way to stop a question that is still being answered
+  zip: null,                    // a song opened from a "Download this song" zip: {name, versions: [{name, text}]}
   shelf: { db: null, assets: null, songs: [], song: null, version: null, versions: [], writing: Promise.resolve(), timer: null, saved: null },
 };
 
@@ -173,6 +174,8 @@ async function boot() {
       state.meta = saved.meta || state.meta;
       state.moves = saved.moves || [];
       state.shelf.song = saved.song || null;
+      state.zip = saved.zip || null;
+      drawZipVersions();
     } else {
       await openExample();
     }
@@ -202,6 +205,52 @@ async function loadStarters() {
   } catch (e) { /* no starter recipes shipped */ }
 }
 
+// ---------------------------------------------------------------- a song from the shelf, as one zip
+//
+// The zip "Download this song" gives on the hosted page: the score, its MIDI file, and every version's recipe.
+// Opened here in one go, so a song crosses to the practice page (which has no shelf) as one file. The working
+// copy goes on the score; every version is listed under "Start from a recipe…", and stays listed until another
+// score is opened.
+
+async function openSongZip(bytes, filename) {
+  status("Reading " + filename + "…", "busy");
+  await tick();
+  let song;
+  const proxy = state.py.toPy(bytes);
+  try {
+    song = JSON.parse(state.web.song_zip(proxy));
+  } catch (e) {
+    status(lastLine(e), "bad");
+    throw e;
+  } finally {
+    proxy.destroy();
+  }
+  const part = (name) => {
+    const p = state.py.toPy(bytes);
+    try { return bytesFrom(state.web.zip_part(p, name)); } finally { p.destroy(); }
+  };
+  const scoreName = song.score.split("/").pop();
+  await openOriginal(part(song.score), scoreName);
+  if (song.midi) addMidi(part(song.midi));
+  state.zip = { name: filename.replace(/\.zip$/i, ""), versions: song.versions };
+  loadRecipeText(song.versions[0].text);
+  drawZipVersions();
+  const others = song.versions.length - 1;
+  return `Opened ${scoreName}` + (song.midi ? " with its MIDI file" : "") + `. On the score: ${song.versions[0].name}.`
+    + (others ? ` The other ${others === 1 ? "version is" : others + " versions are"} under "Start from a recipe…".` : "");
+}
+
+// The zip's versions, as a group of their own at the top of "Start from a recipe…".
+function drawZipVersions() {
+  const pick = $("starter");
+  const old = $("zip-versions");
+  if (old) old.remove();
+  if (!state.zip || !state.zip.versions.length) return;
+  const group = el("optgroup", { id: "zip-versions", label: "Versions in " + state.zip.name });
+  state.zip.versions.forEach((v, i) => group.append(el("option", { value: "zip:" + i, text: v.name })));
+  pick.insertBefore(group, pick.options[1] || null);
+}
+
 // ---------------------------------------------------------------- the Original
 
 async function openOriginal(bytes, filename, remember = true) {
@@ -220,6 +269,8 @@ async function openOriginal(bytes, filename, remember = true) {
   state.bytes = bytes;
   state.midi = null;
   state.filename = filename;
+  state.zip = null;
+  drawZipVersions();
   $("midi-note").textContent = 'MuseScore leaves a bar empty in MusicXML when it only says "repeat the bar before". The MIDI file of the same score restores those bars.';
   showInfo(info);
   state.meta = { title: info.title, subtitle: "", composer: info.composer };
@@ -262,7 +313,7 @@ function lastLine(e) {
 }
 
 function remember_() {
-  store.set("session", { bytes: state.bytes, midi: state.midi, filename: state.filename, meta: state.meta, moves: state.moves, song: state.shelf.song });
+  store.set("session", { bytes: state.bytes, midi: state.midi, filename: state.filename, meta: state.meta, moves: state.moves, song: state.shelf.song, zip: state.zip });
   shelfSaveSoon();
 }
 
@@ -775,6 +826,13 @@ $("file-original").addEventListener("change", async (e) => {
   if (!file) return;
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
+    if (/\.zip$/i.test(file.name)) {
+      const said = await openSongZip(bytes, file.name);
+      leaveShelfSong();
+      await run();
+      status(said);
+      return;
+    }
     await openOriginal(bytes, file.name);
     leaveShelfSong();
     await run();
@@ -831,6 +889,13 @@ $("starter").addEventListener("change", async (e) => {
   e.target.value = "";
   if (!file) return;
   try {
+    if (file.startsWith("zip:")) {
+      const v = state.zip.versions[Number(file.slice(4))];
+      loadRecipeText(v.text);
+      await run();
+      status(`On the score: ${v.name}.`);
+      return;
+    }
     loadRecipeText(await (await fetch("recipes/" + file)).text());
     await run();
   } catch (err) { status("That recipe could not be loaded. " + lastLine(err), "bad"); }
