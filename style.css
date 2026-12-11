@@ -181,6 +181,7 @@ body.compact header.top { padding-top: 6px; padding-bottom: 6px; }
 .listen-marks .wrong span { background: #b8332a; }
 .listen-marks .time span { background: #9a6200; }
 .listen-marks .apart span { background: #6a3fb0; }
+.listen-marks i.slip-note { position: absolute; border: 2px solid #b8332a; border-radius: 50%; box-sizing: border-box; }
 #sheet.slip { box-shadow: 0 0 0 3px rgba(214, 60, 50, 0.55); }
 #mastered { margin: 0 0 6px; font-size: 14px; }
 #mastered.yes { color: var(--good); font-weight: 600; }

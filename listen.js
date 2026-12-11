@@ -58,7 +58,8 @@ const Listen = (() => {
   //   opts   { from, to, hands, spq, freeFrom }  spq: seconds per quarter note at the speed played. hands may be "none".
   //                                              freeFrom: notes from this pitch up are free (an improvising right hand)
   //   played [{ q, pitch, loud }]                where each note Tim struck fell, in quarter notes
-  // Returns { bars: {n: {...}}, marked: [n…], total, lagMs, matched, hits: [{q, bar, hand, ms, loud}] }.
+  // Returns { bars: {n: {...}}, marked: [n…], total, lagMs, matched, hits: [{q, bar, hand, ms, loud}],
+  //           slips: [{bar, q, written, played}] }   written or played is null for a note left out or an extra one.
   function score(out, opts, played) {
     const { from, to, hands, spq } = opts;
     const { startQ, endQ } = range(out, from, to);
@@ -73,7 +74,7 @@ const Listen = (() => {
       .map((p) => ({ ...p, used: false }))
       .sort((a, b) => a.q - b.q);
     let matched = 0;
-    const hits = [];
+    const hits = [], missing = [], extras = [];
     for (const m of moms) {
       const w = windowSec(m.bar);
       const landed = { left: null, right: null };
@@ -86,7 +87,7 @@ const Listen = (() => {
           const d = Math.abs(p.q - m.q) * spq;
           if (d <= w && (!best || d < best.d)) best = { p, d };
         }
-        if (!best) { bars[m.bar].missed++; continue; }
+        if (!best) { bars[m.bar].missed++; missing.push({ bar: m.bar, q: m.q, pitch: n.pitch }); continue; }
         best.p.used = true;
         matched++;
         const ms = (best.p.q - m.q) * spq * 1000;
@@ -100,8 +101,28 @@ const Listen = (() => {
     for (const p of pool) {
       if (p.used || p.q < startQ - 1e-6) continue;   // a note before the start that fits nothing is not counted
       if (opts.freeFrom !== undefined && p.pitch >= opts.freeFrom) continue;   // the free hand is judged elsewhere
-      bars[Math.min(to, Math.max(from, barAt(out, Math.max(p.q, startQ))))].extra++;
+      const bar = Math.min(to, Math.max(from, barAt(out, Math.max(p.q, startQ))));
+      bars[bar].extra++;
+      extras.push({ bar, q: Math.max(p.q, startQ), pitch: p.pitch, paired: false });
     }
+
+    // How each bar went wrong, note by note. A written note that was not struck and a stray key struck close to
+    // it in time are one slip: that key was played in its place.
+    const slips = [];
+    for (const miss of missing) {
+      const w = windowSec(miss.bar);
+      let best = null;
+      for (const x of extras) {
+        if (x.paired) continue;
+        const d = Math.abs(x.q - miss.q) * spq;
+        if (d <= w && (!best || d < best.d)) best = { x, d };
+      }
+      if (best) best.x.paired = true;
+      slips.push({ bar: miss.bar, q: miss.q, written: miss.pitch, played: best ? best.x.pitch : null });
+    }
+    for (const x of extras) if (!x.paired) slips.push({ bar: x.bar, q: x.q, written: null, played: x.pitch });
+    slips.sort((a, b) => a.q - b.q);
+    for (const sl of slips) bars[sl.bar].slips = (bars[sl.bar].slips || 0) + 1;
 
     // The whole pass a little early or late is most often the loudspeakers or the cable, not the playing:
     // it is taken out before the bars are judged, and said in words.
@@ -128,7 +149,7 @@ const Listen = (() => {
       delete bar.offsets; delete bar.apart;
       if (bar.marks.length) marked.push(b);
     }
-    return { bars, marked, total: to - from + 1, lagMs: Math.round(lagMs), matched, hits };
+    return { bars, marked, total: to - from + 1, lagMs: Math.round(lagMs), matched, hits, slips };
   }
 
   // How even one hand's notes were, from a pass's hits: in time and in loudness.
@@ -219,6 +240,28 @@ const Listen = (() => {
   // A key's name as the page writes notes elsewhere: C4 is middle C.
   const KEY_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
   function pitchName(pitch) { return KEY_NAMES[((pitch % 12) + 12) % 12] + (Math.floor(pitch / 12) - 1); }
+
+  // The same key in another octave: "2 octaves too low". Null when it is a different key.
+  function octaveWords(played, written) {
+    const d = written - played;
+    if (!d || d % 12) return null;
+    const n = Math.abs(d) / 12;
+    return `${n === 1 ? "an octave" : n + " octaves"} too ${d > 0 ? "low" : "high"}`;
+  }
+
+  // One slip in words: "beat 3: G4 played where A4 is written".
+  function slipText(out, sl) {
+    const [start, , pulse] = out.bars[sl.bar - 1];
+    const where = "beat " + (Math.floor((sl.q - start) / pulse + 1e-6) + 1);
+    if (sl.written === null) return `${where}: an extra ${pitchName(sl.played)}`;
+    if (sl.played === null) return `${where}: ${pitchName(sl.written)} left out`;
+    const oct = octaveWords(sl.played, sl.written);
+    if (oct) return `${where}: ${pitchName(sl.played)} played, the right note ${oct} (${pitchName(sl.written)} is written)`;
+    return `${where}: ${pitchName(sl.played)} played where ${pitchName(sl.written)} is written`;
+  }
+
+  // How many notes went wrong in a bar, for its label on the score.
+  function wrongCount(bar) { return bar.slips || Math.max(bar.missed || 0, bar.extra || 0); }
 
   // What Wait for me is still waiting for at its place, in words: "right hand A4; left hand D3, A3".
   function waitingFor(w) {
@@ -365,11 +408,22 @@ const Listen = (() => {
       const bars = result.marked.filter((b) => result.bars[b].marks.includes(key));
       if (bars.length) parts.push(`${WORDS[key][0].toUpperCase() + WORDS[key].slice(1)} in ${barList(bars)}.`);
     }
+    // How the wrong bars went wrong: note by note where it was a slip or two, a count where it was most of the bar.
+    if (how.out && result.slips) {
+      const wrong = result.marked.filter((b) => result.bars[b].marks.includes("wrong"));
+      for (const b of wrong.slice(0, 3)) {
+        const mine = result.slips.filter((sl) => sl.bar === b);
+        const of = result.bars[b].expected;
+        if (mine.length && mine.length <= 3) parts.push(`Bar ${b}, ${mine.length} of ${of} notes: ${mine.map((sl) => slipText(how.out, sl)).join("; ")}.`);
+        else if (mine.length) parts.push(`Bar ${b}: ${Math.min(of, mine.length)} of ${of} notes wrong.`);
+      }
+      if (wrong.length > 3) parts.push("The other bars are marked on the score.");
+    }
     if (Math.abs(result.lagMs) >= 40) parts.push(`On the whole about ${Math.abs(result.lagMs)} ms ${result.lagMs > 0 ? "behind" : "ahead of"} the click (taken out before marking).`);
     return parts.join(" ");
   }
 
-  return { RULES, WORDS, REVIEW_GAPS, sessionPlan, due, newBit, handOf, barAt, moments, pitchName, waitingFor, score, evenness, soloStats, waiter, allowed, cleanPlay, spotsIn, mergeSpots, drillStep, barList, say };
+  return { RULES, WORDS, REVIEW_GAPS, sessionPlan, due, newBit, handOf, barAt, moments, pitchName, waitingFor, octaveWords, slipText, wrongCount, score, evenness, soloStats, waiter, allowed, cleanPlay, spotsIn, mergeSpots, drillStep, barList, say };
 })();
 
 if (typeof module !== "undefined") module.exports = Listen;

@@ -161,7 +161,7 @@ function soloRound(out, run, played) {
 
 // A time through the scale: the usual marks, and how even it was, with the thumb's crossings looked at closely.
 function scaleRound(out, run, result, hands) {
-  const said = [Listen.say(result, { from: run.from, to: run.to, speed: run.speed })];
+  const said = [Listen.say(result, { from: run.from, to: run.to, speed: run.speed, out })];
   for (const hand of hands === "both" ? ["right", "left"] : [hands]) {
     const even = Listen.evenness(result.hits, hand);
     if (!even) continue;
@@ -199,7 +199,7 @@ function passDone(result, how, words) {
   drawListenMarks();
   const doc = coach.doc || (coach.doc = emptyProgress());
   const day = today();
-  const said = [words || Listen.say(result, how)];
+  const said = [words || Listen.say(result, { ...how, out: state.result })];
   let restart = null;
   const free = how.kind === "solo" || how.kind === "scale";      // nothing here becomes a trouble spot or a clean play
 
@@ -282,13 +282,48 @@ function drawListenMarks() {
     const marks = result.bars[b].marks;
     const [x, y, w, h] = boxes[b - 1];
     const kind = marks.includes("wrong") ? "wrong" : marks.includes("apart") ? "apart" : marks.includes("outside") && marks.length === 1 ? "outside" : "time";
-    const mark = el("div", { class: kind, "data-bar": b }, el("span", { text: marks.map((m) => Listen.WORDS[m]).join(" · ") }));
+    const count = Listen.wrongCount(result.bars[b]);
+    const label = (m) => (m === "wrong" && count ? `${count} wrong ${count === 1 ? "note" : "notes"}` : Listen.WORDS[m]);
+    const mark = el("div", { class: kind, "data-bar": b }, el("span", { text: marks.map(label).join(" · ") }));
     Object.assign(mark.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px" });
     layer.append(mark);
+  }
+  // A ring round each written note that was left out or had another key played in its place.
+  for (const sl of result.slips || []) {
+    if (sl.written === null) continue;
+    const r = noteHeadBox(sl.bar, sl.q - state.result.bars[sl.bar - 1][0], sl.written);
+    if (!r) continue;
+    const ring = el("i", { class: "slip-note" });
+    const pad = 4;
+    Object.assign(ring.style, { left: (r.left - at.left - pad) + "px", top: (r.top - at.top - pad) + "px", width: (r.width + 2 * pad) + "px", height: (r.height + 2 * pad) + "px" });
+    layer.append(ring);
   }
   sheet.append(layer);
 }
 hooks.marks = drawListenMarks;
+
+// Where a written note's head is drawn on the screen: the bar, how far into it (in quarter notes), and the key.
+// Null when it cannot be found (a swung note, a view that hides that hand): the bar's mark still stands.
+function noteHeadBox(bar, offset, pitch) {
+  try {
+    const staves = state.osmd.GraphicSheet.MeasureList[bar - 1];
+    for (const staff of staves) for (const entry of staff.staffEntries) {
+      if (Math.abs(entry.relInMeasureTimestamp.RealValue * 4 - offset) > 0.02) continue;
+      for (const voice of entry.graphicalVoiceEntries) {
+        const notes = voice.notes.filter((gn) => gn.sourceNote && gn.sourceNote.Pitch && !gn.sourceNote.isRest());
+        if (!notes.length) continue;
+        const group = notes[0].getSVGGElement && notes[0].getSVGGElement();
+        if (!group) continue;
+        const heads = [...group.querySelectorAll(".vf-notehead")].map((h) => h.getBoundingClientRect()).sort((p, q) => q.top - p.top);
+        if (heads.length !== notes.length) continue;
+        notes.sort((p, q) => p.sourceNote.Pitch.getHalfTone() - q.sourceNote.Pitch.getHalfTone());
+        const i = notes.findIndex((gn) => gn.sourceNote.Pitch.getHalfTone() + 12 === pitch);
+        if (i >= 0 && heads[i].width) return heads[i];
+      }
+    }
+  } catch (e) { /* no drawing to look in */ }
+  return null;
+}
 
 $("marks-clear").addEventListener("click", () => { coach.marks = null; drawListenMarks(); listenSay(""); });
 
@@ -352,7 +387,11 @@ function waitPress(pitch) {
   if (got === "wrong") {
     $("sheet").classList.add("slip");
     setTimeout(() => $("sheet").classList.remove("slip"), 180);
-    listenSay(`Heard ${heard}: not a note of this place. Waiting for: ${Listen.waitingFor(wt.w)}. (C4 is middle C.)`);
+    // The right key in the wrong octave is said as that: it is the commonest slip when reading above or below the staff.
+    const meant = before.notes.filter((n) => wt.w.need.has(n.pitch)).map((n) => ({ n, oct: Listen.octaveWords(pitch, n.pitch) })).find((x) => x.oct);
+    listenSay(meant
+      ? `Heard ${heard}: the right note, ${meant.oct}. It is written as ${Listen.pitchName(meant.n.pitch)}. (C4 is middle C.)`
+      : `Heard ${heard}: not a note of this place. Waiting for: ${Listen.waitingFor(wt.w)}. (C4 is middle C.)`);
     return;
   }
   if (got === "part" || got === "again") {
