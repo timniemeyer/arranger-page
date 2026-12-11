@@ -13,16 +13,14 @@
 <body>
 <header class="top">
   <button class="btn small" id="side-toggle" type="button" aria-expanded="true" aria-controls="side" title="Hide the panel on the left to give the score the whole width.">◀ Hide the panel</button>
-  <button class="btn small" id="controls-toggle" type="button" aria-expanded="true" title="Fold the speed and practice rows away, so more of the score shows. Space plays and stops.">▲ Hide the controls</button>
   <h1>Arranger</h1>
-  <div class="song" id="song">No Original open</div>
-  <div id="status" class="busy" role="status">Starting up…</div>
-</header>
-
-<main>
-  <aside id="side">
-    <section id="shelf-section" hidden>
-      <h2>Song shelf</h2>
+  <div class="menu-wrap">
+    <button class="btn song-button" id="song-button" type="button" aria-expanded="false" aria-controls="song-menu" title="The song: its versions, opening another, downloading and saving.">
+      <span class="song" id="song">No Original open</span><span class="chev" aria-hidden="true">▾</span>
+    </button>
+    <div class="menu" id="song-menu" hidden>
+      <section id="shelf-section" hidden>
+      <h2>Your songs and versions</h2>
       <div class="row">
         <select id="shelf-songs" aria-label="Songs on the shelf"><option value="">Choose a song…</option></select>
       </div>
@@ -39,9 +37,83 @@
         <button class="btn small" id="shelf-name-cancel" type="button">Cancel</button>
       </div>
     </section>
+      <section>
+        <h2>Start from</h2>
+        <div class="row">
+          <select id="starter" aria-label="Start from a recipe" disabled><option value="">Start from a recipe…</option></select>
+        </div>
+        <div class="row">
+          <button class="btn small" id="open-recipe" type="button" disabled>Open a recipe file…</button>
+          <input type="file" id="file-recipe" accept=".toml,.txt" hidden>
+        </div>
+      </section>
+      <section>
+        <h2>Open</h2>
+        <div class="row">
+          <button class="btn" id="open-original" type="button" disabled title="A MusicXML file (.musicxml, .mxl), a MuseScore file (.mscz), or the zip that &quot;Download this song&quot; gives, with its versions.">Open a score or a downloaded song…</button>
+          <input type="file" id="file-original" accept=".mxl,.musicxml,.xml,.mscz,.mscx,.zip" hidden>
+        </div>
+        <div class="row">
+          <button class="btn small" id="open-midi" type="button" disabled>Add its MIDI file…</button>
+          <input type="file" id="file-midi" accept=".mid,.midi" hidden>
+        </div>
+        <details class="more">
+          <summary>What is in this score</summary>
+          <p class="empty" id="midi-note">MuseScore leaves a bar empty in MusicXML when it only says "repeat the bar before". The MIDI file of the same score restores those bars.</p>
+          <ul id="lines"></ul>
+        </details>
+      </section>
+      <section>
+        <h2>Take it with you</h2>
+        <div class="row">
+          <button class="btn" id="song-download" type="button" hidden title="One zip with the score, its versions and your practice. Open it on another computer with Open a score…: your practice is added to what is there.">Download this song</button>
+          <button class="btn small" id="save-zip" type="button" disabled>Save score, MIDI and recipe (zip)</button>
+        </div>
+        <div class="row" id="save-singles">
+          <span class="empty">Or one file:</span>
+          <button class="btn small" id="save-xml" type="button">MusicXML</button>
+          <button class="btn small" id="save-mid" type="button">MIDI</button>
+          <button class="btn small" id="save-recipe" type="button">Recipe</button>
+        </div>
+        <p class="empty" id="stays-here">Your files stay in this browser. Nothing is uploaded.</p>
+      </section>
+    </div>
+  </div>
+  <div class="modes" role="tablist" aria-label="Mode">
+    <button type="button" role="tab" class="mode" id="mode-practice" data-mode="practice" aria-selected="true">Practice</button>
+    <button type="button" role="tab" class="mode" id="mode-improvise" data-mode="improvise" aria-selected="false">Improvise</button>
+    <button type="button" role="tab" class="mode" id="mode-arrange" data-mode="arrange" aria-selected="false">Arrange</button>
+  </div>
+  <div class="keyboard">
+    <button class="btn small" id="kb-connect" type="button" title="Let the page hear a MIDI keyboard plugged into this computer. Chrome asks once.">Connect my keyboard</button>
+    <output id="kb-say"></output>
+  </div>
+  <div class="menu-wrap">
+    <button class="btn icon" id="display-button" type="button" aria-expanded="false" aria-controls="display-menu" aria-label="How the score looks, and the sound of your notes" title="How the score looks, and the sound of your notes">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+    </button>
+    <div class="menu right" id="display-menu" hidden>
+      <section>
+        <h2>The score</h2>
+        <label class="line">Size <input type="range" id="zoom" min="50" max="130" value="85" step="5"></label>
+        <label class="line" title="A finger number on every note: 1 is the thumb, 5 the little finger, in both hands. A first guess, to correct where it reads badly."><input type="checkbox" id="fingerings"> Finger numbers</label>
+        <label class="line" title="The letter name of every note, on its note head: C, D, E, F, G, A, B, with a sharp or flat where the score has one."><input type="checkbox" id="note-names"> Note names</label>
+        <label class="line" title="With one hand chosen under The page plays, show only that hand's notes in the score; the other staff is left empty."><input type="checkbox" id="show-one"> Show only the hand the page is not playing</label>
+        <button class="btn small" id="controls-toggle" type="button" aria-expanded="true" title="Fold the player bar down to Play and where you are, so more of the score shows. Space plays and stops.">▲ Hide the controls</button>
+      </section>
+      <section>
+        <h2>Your keyboard</h2>
+        <label class="line" title="Play the notes you strike through this computer. Untick it if your keyboard makes its own sound."><input type="checkbox" id="sound-me" checked> Sound my notes through the computer</label>
+      </section>
+    </div>
+  </div>
+  <div id="status" class="busy" role="status">Starting up…</div>
+</header>
 
-    <section id="practice-section">
-      <h2>Practice</h2>
+<main>
+  <aside id="side">
+    <section id="today-section" data-modes="practice improvise">
+      <h2>Today</h2>
       <div id="session">
         <p class="row session-ask">I have <input type="number" id="session-min" min="4" max="90" value="15" aria-label="Minutes for this session"> minutes
           <button class="btn small" id="session-go" type="button" title="A session in four parts, sized to the time you have: the scale, a left-hand pattern, the tune, and improvising.">Start a session</button></p>
@@ -61,15 +133,76 @@
         <p class="empty" id="session-week"></p>
         <ul id="due-songs"></ul>
       </div>
+    </section>
+
+    <section id="what-section" data-modes="practice improvise">
+      <h2>What to play</h2>
+      <div id="view-choices"></div>
+      <select id="view" hidden aria-label="What the score shows" title="The full score is the arrangement the recipe makes. The lead sheet is the tune, the chord names and a left-hand pattern: what you build your own arrangement from. The solo loop is the left-hand pattern with the right hand free to improvise. The scale is the scale of this song's key, to warm up on.">
+        <option value="full">the full score</option>
+        <option value="lead">the lead sheet</option>
+        <option value="solo">the solo loop</option>
+        <option value="scale">the scale</option>
+      </select>
+      <div id="lead-opts" hidden>
+        <label class="for-lead" title="The line of the song that carries the tune.">Tune <select id="lead-melody"></select></label>
+        <label class="for-lead" title="Shown in the right hand wherever the tune rests for two beats or more: the riff everyone knows.">Hook, where the tune rests <select id="lead-hook"></select></label>
+        <label class="for-solo" title="What the right hand may play. Stay on a step until it is easy, then take the next.">Right hand <select id="solo-step"></select></label>
+        <label class="for-lead for-solo" title="A left-hand pattern written under this song's chord names. Easiest first.">Left hand <select id="lead-pattern"></select></label>
+        <label class="for-lead" title="Untick it to play the pattern from memory: only the bass notes are written, and the page still listens for the pattern."><input type="checkbox" id="lead-written" checked> Write the left hand out</label>
+      </div>
+      <output id="lead-say" aria-live="polite"></output>
+    </section>
+
+    <section id="practice-section" data-modes="practice">
+      <h2>Progress</h2>
       <p id="mastered"></p>
       <ul id="spots"></ul>
-      <p class="empty" id="no-spots">No trouble spots yet. Connect the keyboard above the score and play along: bars that go wrong are listed here to drill.</p>
+      <p class="empty" id="no-spots">No trouble spots yet. Connect your keyboard (top right) and play along: bars that go wrong are listed here to drill.</p>
       <p class="rule">Mastered after <input type="number" id="m-days" min="1" max="14" value="3" aria-label="Days with a clean play"> days with a clean play of the whole song, both hands, at full speed. A clean play may have 1 bar in <input type="number" id="m-onein" min="2" max="50" value="10" aria-label="One bar in this many may be marked"> marked.</p>
       <p class="empty" id="practice-kept"></p>
     </section>
 
-    <section id="style-section">
-      <h2>Style versions</h2>
+    <section id="ask-section" data-modes="arrange" hidden>
+      <h2>Ask for a change</h2>
+      <div id="talk" aria-live="polite"></div>
+      <div class="row" id="pending" hidden>
+        <span class="empty">The score shows the suggestion. Play it, then:</span>
+        <button class="btn small" id="ask-keep" type="button">Keep it</button>
+        <button class="btn small" id="ask-back" type="button">Put it back</button>
+      </div>
+      <textarea id="ask-words" rows="3" aria-label="What should change" placeholder="Say what should change, for example: simpler left hand in the verse" disabled></textarea>
+      <div class="row">
+        <button class="btn" id="ask-go" type="button" disabled>Ask</button>
+        <span class="empty">Claude changes the cards, never the notes directly. Nothing is kept until you say so.</span>
+      </div>
+    </section>
+    <p class="empty" id="ask-elsewhere" data-modes="arrange" hidden>Ask for a change, and your songs on the shelf, are on the claude.ai page. Bring a song here from there with Download this song.</p>
+
+    <section id="cards-section" data-modes="arrange">
+      <div class="row spread">
+        <h2>How it is arranged</h2>
+        <div class="row">
+          <button class="btn small" id="undo" type="button" disabled>Undo</button>
+          <button class="btn small" id="redo" type="button" disabled>Redo</button>
+        </div>
+      </div>
+      <ol id="moves"></ol>
+      <p class="empty" id="no-moves" hidden>No cards yet. Add one below, or start from a recipe in the Song menu.</p>
+      <details id="add-move">
+        <summary class="btn add">+ Add a move</summary>
+        <div class="row" id="add-buttons"></div>
+      </details>
+      <div class="row">
+        <button class="btn small" id="open-edited" type="button" disabled title="Save the score, change it in MuseScore, then bring the MuseScore file back here. The notes you changed become the last move, 'Your own corrections'. Finger numbers you change after the first time are kept too.">Bring in my edited score…</button>
+        <input type="file" id="file-edited" accept=".mscz,.mscx" hidden>
+        <button class="btn small quiet" id="clear" type="button" disabled>Remove all</button>
+      </div>
+      <p class="empty" id="reach"></p>
+    </section>
+
+    <section id="style-section" data-modes="arrange">
+      <h2>Try it in a style</h2>
       <div class="row">
         <select id="style-pick" aria-label="Style"></select>
         <button class="btn" id="style-go" type="button" disabled>Make versions</button>
@@ -81,109 +214,32 @@
       <ul id="style-results"></ul>
       <p class="empty" id="style-note">Two or three versions of the song in a style, easiest first. The song's own riffs and bass figures stay.</p>
     </section>
-
-    <section id="ask-section" hidden>
-      <h2>Ask for a change</h2>
-      <div id="talk" aria-live="polite"></div>
-      <div class="row" id="pending" hidden>
-        <span class="empty">The score shows the suggestion. Play it, then:</span>
-        <button class="btn small" id="ask-keep" type="button">Keep it</button>
-        <button class="btn small" id="ask-back" type="button">Put it back</button>
-      </div>
-      <textarea id="ask-words" rows="3" aria-label="What should change" placeholder="Say what should change, for example: simpler left hand in the verse" disabled></textarea>
-      <div class="row">
-        <button class="btn" id="ask-go" type="button" disabled>Ask</button>
-        <span class="empty">Claude changes the cards below, never the notes directly. Nothing is kept until you say so.</span>
-      </div>
-    </section>
-
-    <section>
-      <h2>The Original</h2>
-      <div class="row">
-        <button class="btn" id="open-original" type="button" disabled title="A MusicXML file (.musicxml, .mxl), a MuseScore file (.mscz), or the zip that &quot;Download this song&quot; gives, with its versions.">Open a score…</button>
-        <input type="file" id="file-original" accept=".mxl,.musicxml,.xml,.mscz,.mscx,.zip" hidden>
-        <button class="btn small" id="open-midi" type="button" disabled>Add its MIDI file…</button>
-        <button class="btn small" id="song-download" type="button" hidden title="One zip with the score, its versions and your practice. Open it on another computer with Open a score…: your practice is added to what is there.">Download this song</button>
-        <input type="file" id="file-midi" accept=".mid,.midi" hidden>
-      </div>
-      <p class="empty" id="midi-note">MuseScore leaves a bar empty in MusicXML when it only says "repeat the bar before". The MIDI file of the same score restores those bars.</p>
-      <ul id="lines"></ul>
-    </section>
-
-    <section>
-      <h2>The recipe</h2>
-      <div class="row">
-        <select id="starter" aria-label="Start from a recipe" disabled><option value="">Start from a recipe…</option></select>
-        <button class="btn small" id="open-recipe" type="button" disabled>Open a recipe file…</button>
-        <input type="file" id="file-recipe" accept=".toml,.txt" hidden>
-      </div>
-      <div class="row">
-        <button class="btn small" id="open-edited" type="button" disabled title="Save the score, change it in MuseScore, then bring the MuseScore file back here. The notes you changed become the last move, 'Your own corrections'. Finger numbers you change after the first time are kept too.">Bring in my edited score…</button>
-        <input type="file" id="file-edited" accept=".mscz,.mscx" hidden>
-      </div>
-      <ol id="moves"></ol>
-      <p class="empty" id="no-moves" hidden>No moves yet. Add one below, or start from a recipe.</p>
-      <div class="row">
-        <button class="btn small" id="undo" type="button" disabled>Undo</button>
-        <button class="btn small" id="redo" type="button" disabled>Redo</button>
-        <button class="btn small quiet" id="clear" type="button" disabled>Remove all</button>
-      </div>
-    </section>
-
-    <section>
-      <h2>Add a move</h2>
-      <div class="row" id="add-buttons"></div>
-    </section>
-
-    <section>
-      <h2>Save</h2>
-      <div class="row">
-        <button class="btn" id="save-zip" type="button" disabled>Save score, MIDI and recipe (zip)</button>
-      </div>
-      <div class="row" id="save-singles">
-        <button class="btn small" id="save-xml" type="button">MusicXML</button>
-        <button class="btn small" id="save-mid" type="button">MIDI</button>
-        <button class="btn small" id="save-recipe" type="button">Recipe</button>
-      </div>
-      <p class="empty" id="stays-here">Your files stay in this browser. Nothing is uploaded.</p>
-    </section>
   </aside>
 
   <div class="stage">
-    <div class="transport">
+    <div id="solo-strip" hidden>
+      <div id="solo-words"><strong id="solo-chord"></strong><strong id="solo-turn" aria-live="polite"></strong><span id="solo-say"></span></div>
+      <div id="keys" aria-hidden="true"></div>
+    </div>
+    <div class="sheet-wrap">
+      <p id="sheet-note" hidden></p>
+      <div id="sheet"></div>
+    </div>
+    <div id="message-line">
+      <output id="listen-say" aria-live="polite"></output>
+      <button class="btn small quiet" id="marks-clear" type="button" hidden>Clear the marks</button>
+    </div>
+    <div class="transport player" aria-label="Player">
       <button class="btn main" id="play" type="button" disabled>Play</button>
+      <button class="btn" id="wait" type="button" disabled title="No clock: the place in the score moves on only when you play the right notes. It uses the bars chosen here.">Wait for me</button>
+      <span class="divider" aria-hidden="true"></span>
+      <label title="Or click a bar in the score.">Bars <input type="number" id="from-bar" min="1" value="1" aria-label="From bar"></label>
+      <label title="Or hold Shift and click a bar in the score.">to <input type="number" id="to-bar" min="1" placeholder="end" aria-label="To bar"></label>
+      <label title="Play those bars over and over until you press Stop."><input type="checkbox" id="loop"> Loop</label>
       <label>Speed <input type="range" id="speed" min="25" max="110" value="100" step="5"> <output id="speed-out">100%</output></label>
-      <label>Size <input type="range" id="zoom" min="50" max="130" value="85" step="5"></label>
-      <label title="A finger number on every note: 1 is the thumb, 5 the little finger, in both hands. A first guess, to correct where it reads badly."><input type="checkbox" id="fingerings"> Fingerings</label>
-      <label title="The letter name of every note, on its note head: C, D, E, F, G, A, B, with a sharp or flat where the score has one."><input type="checkbox" id="note-names"> Note names</label>
-      <output id="count-mini" aria-hidden="true"></output>
-      <span class="spacer"></span>
-      <span id="reach"></span>
-    </div>
-    <div class="transport practice view" aria-label="Read from">
-      <span class="row-name">Read from</span>
-      <select id="view" aria-label="What the score shows" title="The full score is the arrangement the recipe makes. The lead sheet is the tune, the chord names and a left-hand pattern: what you build your own arrangement from. The solo loop is the left-hand pattern with the right hand free to improvise. The scale is the scale of this song's key, to warm up on.">
-        <option value="full">the full score</option>
-        <option value="lead">the lead sheet</option>
-        <option value="solo">the solo loop</option>
-        <option value="scale">the scale</option>
-      </select>
-      <span id="lead-opts" hidden>
-        <label class="for-lead" title="The line of the song that carries the tune.">Tune <select id="lead-melody"></select></label>
-        <label class="for-lead" title="Shown in the right hand wherever the tune rests for two beats or more: the riff everyone knows.">Hook, where the tune rests <select id="lead-hook"></select></label>
-        <label class="for-solo" title="What the right hand may play. Stay on a step until it is easy, then take the next.">Right hand <select id="solo-step"></select></label>
-        <label class="for-lead for-solo" title="A left-hand pattern written under this song's chord names. Easiest first.">Left hand <select id="lead-pattern"></select></label>
-        <label class="for-lead" title="Untick it to play the pattern from memory: only the bass notes are written, and the page still listens for the pattern."><input type="checkbox" id="lead-written" checked> Write the left hand out</label>
-      </span>
-      <span class="spacer"></span>
-      <output id="lead-say" aria-live="polite"></output>
-    </div>
-    <div class="transport practice" aria-label="Practise">
-      <span class="row-name">Practise</span>
-      <label title="Or click a bar in the score.">From bar <input type="number" id="from-bar" min="1" value="1"></label>
-      <label title="Or hold Shift and click a bar in the score.">to bar <input type="number" id="to-bar" min="1" placeholder="end"></label>
-      <label title="Play those bars over and over until you press Stop."><input type="checkbox" id="loop"> Over and over</label>
-      <label>Play
+      <label title="A click on every beat, higher on the first beat of the bar."><input type="checkbox" id="click"> Click</label>
+      <label title="One bar of clicks before the music starts."><input type="checkbox" id="count-in"> Count-in</label>
+      <label>The page plays
         <select id="hear">
           <option value="both">both hands</option>
           <option value="right">the right hand only</option>
@@ -191,36 +247,16 @@
           <option value="none">neither: only the click</option>
         </select>
       </label>
-      <label title="With one hand chosen, show only that hand's notes in the score; the other staff is left empty."><input type="checkbox" id="show-one"> and show only that hand</label>
-      <label title="A click on every beat, higher on the first beat of the bar."><input type="checkbox" id="click"> Click on the beat</label>
-      <label title="One bar of clicks before the music starts."><input type="checkbox" id="count-in"> Count me in</label>
-      <span class="spacer"></span>
-      <output id="count" aria-live="off"></output>
-    </div>
-    <div class="transport practice listen" aria-label="Listen">
-      <span class="row-name">Listen</span>
-      <button class="btn small" id="kb-connect" type="button" title="Let the page hear a MIDI keyboard plugged into this computer. Chrome asks once.">Connect my keyboard</button>
-      <output id="kb-say"></output>
-      <label title="Which hand you are playing. The marks are for that hand only.">Listen to
+      <label title="Which hand you are playing. The marks are for that hand only.">You play
         <select id="listen-hand">
           <option value="both">both hands</option>
-          <option value="right">my right hand</option>
-          <option value="left">my left hand</option>
+          <option value="right">the right hand</option>
+          <option value="left">the left hand</option>
         </select>
       </label>
-      <button class="btn small" id="wait" type="button" disabled title="No clock: the place in the score moves on only when you play the right notes. It uses the bars chosen above.">Wait for me</button>
-      <label title="Play the notes you strike through this computer. Untick it if your keyboard makes its own sound."><input type="checkbox" id="sound-me" checked> Sound my notes</label>
-      <button class="btn small quiet" id="marks-clear" type="button" hidden>Clear the marks</button>
       <span class="spacer"></span>
-      <output id="listen-say" aria-live="polite"></output>
-    </div>
-    <div id="solo-strip" hidden>
-      <div id="solo-words"><strong id="solo-chord"></strong><span id="solo-say"></span></div>
-      <div id="keys" aria-hidden="true"></div>
-    </div>
-    <div class="sheet-wrap">
-      <p id="sheet-note" hidden></p>
-      <div id="sheet"></div>
+      <output id="count-mini" aria-hidden="true"></output>
+      <output id="count" aria-live="off"></output>
     </div>
   </div>
 </main>
@@ -245,5 +281,6 @@
 <script src="practice.js"></script>
 <script src="lead.js"></script>
 <script src="session.js"></script>
+<script src="layout.js"></script>
 </body>
 </html>

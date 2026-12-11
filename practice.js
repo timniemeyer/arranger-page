@@ -61,7 +61,24 @@ async function connectKeyboard(asked) {
       if (where && !location.href.startsWith(where)) {
         const link = document.createElement("a");
         link.href = where; link.target = "_blank"; link.rel = "noopener"; link.textContent = where;
-        $("kb-say").append(" To practise with the keyboard, open this address in Chrome: ", link);
+        $("kb-say").append(" To practise with the keyboard, open this address in Chrome: ", link, ".");
+        // Where the Claude desktop app can install the page as a Mac app, offer that too: its own window may be allowed.
+        const offer = typeof appOffer === "function" ? await appOffer() : null;
+        if (offer && offer.install) {
+          const button = el("button", { class: "btn small", type: "button", text: "Try it as a Mac app",
+            title: "Installs this page as an app with its own window, from the Claude desktop app. Its window may be allowed to hear the keyboard; then your songs, Ask for a change and the keyboard are in one place." });
+          button.addEventListener("click", async () => {
+            let answer = "failed";
+            try { answer = await offer.install(); } catch (err) { /* said below */ }
+            button.remove();
+            $("kb-say").append(answer === "installed"
+              ? " Installing. Open Arranger from the Dock or Launchpad, and press Connect my keyboard there."
+              : answer === "cancelled" ? " Not installed." : " It could not be installed here.");
+          });
+          $("kb-say").append(" Or ", button);
+        } else if (offer && offer.installed) {
+          $("kb-say").append(" Or open the Arranger app on this computer (Dock or Launchpad) and press Connect my keyboard there.");
+        }
       } else if (where) {
         $("kb-say").append(" If Chrome asked and Block was pressed: click the icon at the left of the address, allow MIDI devices, and load the page again.");
       }
@@ -154,7 +171,23 @@ function soloRound(out, run, played) {
   if (!stats.total) said.push(`Nothing in the right hand yet. Try a rhythm on ${solo.names[solo.home]}.`);
   else {
     said.push(`Right hand: ${stats.total} note${stats.total === 1 ? "" : "s"}, ` + (stats.outside ? `${stats.outside} outside the safe notes.` : "all of them safe."));
-    if (out.lead.step >= 4 && stats.strong) said.push(`A chord note on ${stats.landed} of ${stats.strong} strong beats.`);
+    if ((out.lead.step === 4 || out.lead.step === 6) && stats.strong) said.push(`A chord note on ${stats.landed} of ${stats.strong} strong beats.`);
+  }
+  const judged = pagePlaysLeft ? { ...solo, split: 0 } : solo;
+  if (out.lead.step === 5) {
+    const t = Listen.tuneStats(out, judged, opts, played);
+    if (t.main && stats.total) {
+      said.push(`The tune came through on ${t.kept} of its ${t.main} notes on the beat` + (t.decorations ? `, with ${t.decorations} notes of your own around them.` : "."));
+      if (t.kept < t.main / 2) said.push("Lean on the tune more: its notes on the beat are what keep it recognizable.");
+      else if (!t.decorations) said.push("That was the tune as written: now dress it up.");
+    }
+  }
+  if (out.lead.step === 6) {
+    const t = Listen.tradeStats(out, judged, opts, played);
+    if (t.calls) {
+      said.push(`You answered ${t.answered} of ${t.calls} call${t.calls === 1 ? "" : "s"}.`);
+      if (t.over) said.push(`${t.over} note${t.over === 1 ? "" : "s"} fell in the page's bars: leave the call to it, then answer.`);
+    } else said.push("No call fits inside these bars: choose four bars or more, starting where a call starts.");
   }
   passDone(result, { kind: "solo", from: run.from, to: run.to, speed: run.speed, hands, wholeSong: false, stopped: false, step: out.lead.step }, said.join(" "));
 }
@@ -458,11 +491,11 @@ function drawPractice() {
   $("no-spots").hidden = open.length > 0;
   $("no-spots").textContent = done
     ? `No trouble spots left. ${done} ${done === 1 ? "has" : "have"} come clean.`
-    : "No trouble spots yet. Connect the keyboard above the score and play along: bars that go wrong are listed here to drill.";
+    : "No trouble spots yet. Connect your keyboard (top right) and play along: bars that go wrong are listed here to drill.";
   $("practice-kept").textContent = coach.key && coach.key.onShelf
     ? "Kept with this song on the shelf, so it follows you between computers."
     : state.shelf.db ? "Kept in this browser only. Put the song on the shelf and it follows you between computers."
-    : "Kept in this browser only. To take it to another computer: Download this song (under The Original), then open that zip there with Open a score…. Your practice is added to what is there.";
+    : "Kept in this browser only. To take it to another computer: Download this song (in the Song menu, under the song's name), then open that zip there from the same menu. Your practice is added to what is there.";
   $("wait").disabled = !state.result || state.result.empty;
   if (hooks.practiceDrawn) hooks.practiceDrawn();
 }

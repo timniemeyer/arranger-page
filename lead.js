@@ -61,7 +61,12 @@ hooks.lead = () => {
   if (view === "scale") return { kind: "scale", subtitle: "" };
   const pattern = $("lead-pattern").value || "roots";
   const words = (c.patterns.find(([k]) => k === pattern) || [, pattern])[1];
-  if (view === "solo") return { kind: "solo", pattern, bass: c.bass, step: Number($("solo-step").value) || 1, subtitle: "Solo loop. Left hand: " + words };
+  if (view === "solo") {
+    const step = Number($("solo-step").value) || 1;
+    // Step 5 writes the tune; step 6 places its calls from the first bar of the loop, so the loop opens with one.
+    return { kind: "solo", pattern, bass: c.bass, step, melody: $("lead-melody").value, start: Number($("from-bar").value) || 1,
+             subtitle: "Solo loop. Left hand: " + words + (step === 5 ? ". Right hand: the tune, to decorate" : step === 6 ? ". Right hand: the page's calls" : "") };
+  }
   if (!$("lead-melody").value) return null;
   return {
     kind: "lead", melody: $("lead-melody").value, hook: $("lead-hook").value, pattern, bass: c.bass, written: $("lead-written").checked,
@@ -76,6 +81,7 @@ async function setView(view, choices) {
   for (const [id, value] of Object.entries(choices || {})) if ([...$(id).options].some((o) => o.value === String(value))) $(id).value = String(value);
   leadShowChoices();
   leadRemember();
+  if (hooks.viewChanged) hooks.viewChanged();
   await run();
   return true;
 }
@@ -86,9 +92,27 @@ for (const id of ["view", "lead-melody", "lead-hook", "lead-pattern", "lead-writ
   $(id).addEventListener("change", () => {
     leadShowChoices();
     leadRemember();
+    if (id === "solo-step" || id === "view") soloHear();
+    if (id === "view" && hooks.viewChanged) hooks.viewChanged();
     run();
   });
 }
+
+// What the page plays suits the step: at step 6 it must play the calls (both hands); at step 5 not the tune,
+// which is yours to decorate (the left hand only).
+function soloHear() {
+  if ($("view").value !== "solo") return;
+  const step = Number($("solo-step").value);
+  const want = step === 6 ? "both" : step === 5 && ($("hear").value === "both" || $("hear").value === "right") ? "left" : null;
+  if (!want || $("hear").value === want) return;
+  $("hear").value = want;
+  $("hear").dispatchEvent(new Event("change"));
+}
+
+// Step 6's calls start at the loop's first bar: a new first bar moves them.
+$("from-bar").addEventListener("change", () => {
+  if ($("view").value === "solo" && Number($("solo-step").value) === 6) run();
+});
 
 // ---------------------------------------------------------------- the keyboard under the solo loop
 
@@ -114,7 +138,8 @@ function drawKeys() {
   };
   whites.forEach((p, i) => box.append(key(p, false, i * width)));
   whites.forEach((p, i) => { if (BLACK.includes((p + 1) % 12) && p + 1 <= KEYS.high) box.append(key(p + 1, true, (i + 1) * width - width * 0.31)); });
-  $("solo-say").textContent = [solo.says, solo.guitar, "Let the page play the left hand (Play: the left hand only) until yours runs by itself."].filter(Boolean).join(" ");
+  $("solo-say").textContent = [solo.says, solo.guitar, solo.calls ? "" : "Let the page play the left hand (The page plays: the left hand only) until yours runs by itself."].filter(Boolean).join(" ");
+  $("solo-turn").textContent = "";
   ringChord(null);
 }
 
@@ -133,6 +158,17 @@ hooks.tick = (quarter) => {
   let found = null;
   for (const c of solo.chords) { if (c[0] <= quarter + 0.02) found = c; else break; }
   ringChord(found);
+  // Step 5: the tune's note now, outlined. Step 6: whose turn it is.
+  if (solo.tune_all) {
+    const n = solo.tune_all.find(([s, e]) => s <= quarter + 0.02 && quarter < e);
+    const pitch = n ? n[2] : null;
+    for (const k of $("keys").children) k.classList.toggle("tune", Number(k.dataset.pitch) === pitch);
+  }
+  if (solo.calls) {
+    const c = solo.calls.find(([s, , e]) => s <= quarter + 0.02 && quarter < e);
+    $("solo-turn").textContent = !c ? "" : quarter < c[1] - 0.02 ? "The page's call" : "Your answer";
+    $("solo-turn").className = c && quarter >= c[1] - 0.02 ? "yours" : "";
+  }
 };
 
 // A key Tim struck lights up: green on a safe note, red outside them. Left-hand notes are left alone.

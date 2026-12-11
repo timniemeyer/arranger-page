@@ -204,6 +204,42 @@ const Listen = (() => {
     return stats;
   }
 
+  // Step 5, decorating the tune: did it come through? A main note of the tune (one on a beat) counts when its key,
+  // in any octave, was struck within half a beat of it. Every other note is a decoration, and free.
+  function tuneStats(out, solo, opts, played) {
+    const { from, to } = opts;
+    const { startQ, endQ } = range(out, from, to);
+    const mine = played.filter((p) => p.pitch >= solo.split && p.q >= startQ - 1 && p.q < endQ);
+    const used = new Set();
+    const stats = { main: 0, kept: 0, decorations: 0, lostBars: {} };
+    for (const [q, pc] of solo.tune || []) {
+      if (q < startQ - 1e-6 || q >= endQ - 1e-6) continue;
+      stats.main++;
+      const half = out.bars[barAt(out, q) - 1][2] / 2;
+      const hit = mine.findIndex((p, i) => !used.has(i) && p.pitch % 12 === pc && Math.abs(p.q - q) <= half + 1e-6);
+      if (hit >= 0) { used.add(hit); stats.kept++; }
+      else { const b = barAt(out, q); stats.lostBars[b] = (stats.lostBars[b] || 0) + 1; }
+    }
+    stats.decorations = mine.length - used.size;
+    return stats;
+  }
+
+  // Step 6, trading phrases: for each call in the loop, was it answered (two notes or more in the answer's bars),
+  // and how many notes fell in the page's own bars.
+  function tradeStats(out, solo, opts, played) {
+    const { from, to } = opts;
+    const { startQ, endQ } = range(out, from, to);
+    const mine = played.filter((p) => p.pitch >= solo.split);
+    const stats = { calls: 0, answered: 0, over: 0 };
+    for (const [call, answer, end] of solo.calls || []) {
+      if (call < startQ - 1e-6 || answer >= endQ - 1e-6) continue;   // the answer must fall inside the loop
+      stats.calls++;
+      if (mine.filter((p) => p.q >= answer - 0.25 && p.q < Math.min(end, endQ)).length >= 2) stats.answered++;
+      stats.over += mine.filter((p) => p.q >= call + 0.25 && p.q < answer - 0.25).length;
+    }
+    return stats;
+  }
+
   // "Wait for me": the place moves on only when the right notes have been struck.
   function waiter(moms) {
     const w = {
@@ -460,7 +496,7 @@ const Listen = (() => {
     return parts.join(" ");
   }
 
-  return { RULES, WORDS, REVIEW_GAPS, mergeProgress, mergeLog, sessionPlan, due, newBit, handOf, barAt, moments, pitchName, waitingFor, octaveWords, slipText, wrongCount, score, evenness, soloStats, waiter, allowed, cleanPlay, spotsIn, mergeSpots, drillStep, barList, say };
+  return { RULES, WORDS, REVIEW_GAPS, mergeProgress, mergeLog, sessionPlan, due, newBit, handOf, barAt, moments, pitchName, waitingFor, octaveWords, slipText, wrongCount, score, evenness, soloStats, tuneStats, tradeStats, waiter, allowed, cleanPlay, spotsIn, mergeSpots, drillStep, barList, say };
 })();
 
 if (typeof module !== "undefined") module.exports = Listen;

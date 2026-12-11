@@ -199,6 +199,7 @@ async function boot() {
   try { state.downloads = globalThis.claude ? await globalThis.claude.use("downloads") : null; } catch (e) { state.downloads = null; }
   await setUpAsking();
   await setUpShelf();
+  await setUpDesktop();
   if (hooks.song) hooks.song();
 }
 
@@ -214,6 +215,50 @@ async function loadStarters() {
     const list = await (await fetch("recipes/index.json")).json();
     for (const r of list) $("starter").append(el("option", { value: r.file, text: r.title }));
   } catch (e) { /* no starter recipes shipped */ }
+}
+
+// ---------------------------------------------------------------- the Mac app
+//
+// The hosted page is refused a MIDI keyboard because claude.ai shows it inside a frame. Installed as an app from
+// the Claude desktop app, it gets a window of its own, which may be allowed to hear one: then the shelf, "Ask for
+// a change" and the keyboard are in one place. Not known until it is tried. Where the Claude desktop app can install
+// it, "Connect my keyboard" offers it when the keyboard is refused (see practice.js).
+
+async function setUpDesktop() {
+  try { state.desktop = globalThis.claude ? await globalThis.claude.use("desktop") : null; } catch (e) { state.desktop = null; }
+  if (state.desktop && state.desktop.window) {
+    // In the app's own window: give it an icon of its own.
+    try { await state.desktop.app.dock.setIcon(appIcon()); } catch (e) { /* the stock icon, then */ }
+  }
+}
+
+// What to offer when the keyboard is refused here: { install } (a button), { installed } (a line), or nothing.
+async function appOffer() {
+  const d = state.desktop;
+  if (!d || d.window || !d.install) return null;      // in the app already, or no Claude desktop app here
+  try {
+    const now = await d.install.state();
+    if (now === "available") return { install: () => d.install.request() };
+    if (now === "installed") return { installed: true };
+  } catch (e) { /* nothing to offer */ }
+  return null;
+}
+
+// The app's icon: three white keys and two black ones on the page's blue, drawn on a square.
+function appIcon() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#2f5fd0";
+  g.beginPath();
+  g.roundRect(0, 0, 256, 256, 56);
+  g.fill();
+  const left = 48, top = 64, w = 160 / 3, h = 128;
+  g.fillStyle = "#ffffff";
+  for (let i = 0; i < 3; i++) g.fillRect(left + i * w + 3, top, w - 6, h);
+  g.fillStyle = "#1d2433";
+  for (const x of [left + w - 13, left + 2 * w - 13]) g.fillRect(x, top, 26, h * 0.6);
+  return c.toDataURL("image/png");
 }
 
 // ---------------------------------------------------------------- a song from the shelf, as one zip
@@ -423,7 +468,7 @@ async function run() {
   await drawScore();
   const n = out.labels.length;
   status(out.error ? `Stopped at move ${out.error.index + 1}. The score shows the ${n} before it.` : n ? `${n} move${n === 1 ? "" : "s"} applied.` : "Ready.", out.error ? "bad" : "");
-  if (state.wantsMidi && !state.midi) status("This recipe expects the song's MIDI file as well: add it under The Original, or some bars will be empty.", "bad");
+  if (state.wantsMidi && !state.midi) status("This recipe expects the song's MIDI file as well: add it from the Song menu (Add its MIDI file…), or some bars will be empty.", "bad");
   for (const id of ["undo", "redo", "clear", "play", "save-zip"]) $(id).disabled = false;
   $("undo").disabled = !state.past.length;
   $("redo").disabled = !state.future.length;
@@ -469,16 +514,21 @@ function drawMoves() {
     const failed = out.error && out.error.index === i;
     const skipped = out.error && i > out.error.index;
     const did = failed ? out.error.message.replace(/^move \d+ \([^)]*\): /, "") : skipped ? "Not applied: an earlier move stopped." : out.labels[i] || "";
+    // One card: its name and what it did, with its settings and its actions behind the ⋯ button.
+    const settings = describe(move);
     list.append(
       el("li", { class: "move" + (failed ? " failed" : skipped ? " skipped" : "") },
         el("div", { class: "head" },
           el("span", { class: "name", text: form ? form.title : move.move }),
-          el("button", { class: "btn small quiet", type: "button", text: "↑", "aria-label": "Move earlier", disabled: i === 0, onclick: () => swap(i, i - 1) }),
-          el("button", { class: "btn small quiet", type: "button", text: "↓", "aria-label": "Move later", disabled: i === state.moves.length - 1, onclick: () => swap(i, i + 1) }),
-          el("button", { class: "btn small", type: "button", text: "Change", onclick: () => openForm(move.move, i) }),
-          el("button", { class: "btn small quiet", type: "button", text: "Remove", onclick: () => setMoves(state.moves.filter((_, j) => j !== i)) })),
-        el("div", { class: "did", text: describe(move) }),
-        el("div", { class: "did", text: did })));
+          el("details", { class: "card-menu" },
+            el("summary", { class: "btn small quiet", "aria-label": "Change, move or remove this card", title: "Change, move or remove this card", text: "⋯" }),
+            el("div", { class: "card-acts" },
+              el("button", { class: "btn small", type: "button", text: "Change", onclick: () => openForm(move.move, i) }),
+              el("button", { class: "btn small quiet", type: "button", text: "↑ Earlier", disabled: i === 0, onclick: () => swap(i, i - 1) }),
+              el("button", { class: "btn small quiet", type: "button", text: "↓ Later", disabled: i === state.moves.length - 1, onclick: () => swap(i, i + 1) }),
+              el("button", { class: "btn small quiet", type: "button", text: "Remove", onclick: () => setMoves(state.moves.filter((_, j) => j !== i)) })))),
+        el("div", { class: "did short", text: did, title: did }),
+        el("div", { class: "did settings", text: settings })));
   });
   $("no-moves").hidden = state.moves.length > 0;
 }
@@ -1235,6 +1285,7 @@ $("save-recipe").addEventListener("click", () =>
 async function setUpAsking() {
   try { state.sample = globalThis.claude ? await globalThis.claude.use("sample") : null; } catch (e) { state.sample = null; }
   $("ask-section").hidden = !state.sample;
+  $("ask-elsewhere").hidden = !!state.sample;     // the practice page: say where asking is
   $("ask-words").disabled = !state.sample;
   $("ask-go").disabled = !state.sample;
 }

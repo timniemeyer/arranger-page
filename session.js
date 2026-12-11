@@ -74,8 +74,15 @@ async function enterPart(i) {
     await setView("solo", { "lead-pattern": pattern });
     s.loopBars = s.loopBars || loopRange(state.result);
     setBars(s.loopBars.from, s.loopBars.to, true);
-    setHear("left");             // the page comps to begin with; take the left hand over when it is ready
-    say = `Improvise over bars ${s.loopBars.from} to ${s.loopBars.to}. The page plays the left hand: take it over (Play: neither) when you are ready.`;
+    const step = Number($("solo-step").value);
+    if (step === 6) {
+      await run();               // the calls start at the loop's first bar
+      setHear("both");           // the page plays the calls and the left hand
+      say = `Trade phrases over bars ${s.loopBars.from} to ${s.loopBars.to}: the page calls for two bars, you answer for two.`;
+    } else {
+      setHear("left");           // the page comps to begin with; take the left hand over when it is ready
+      say = `Improvise over bars ${s.loopBars.from} to ${s.loopBars.to}${step === 5 ? ", decorating the tune" : ""}. The page plays the left hand: take it over (The page plays: neither) when you are ready.`;
+    }
   }
   s.say = say;
   drawSession();
