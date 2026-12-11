@@ -1,0 +1,149 @@
+// What the score shows in place of the full score: the lead sheet (the tune, the chord names and a left-hand
+// pattern), the solo loop (the pattern with the right hand free), or the scale of the song's key.
+// The choosing is here; the notes are worked out in arranger/lead.py and arranger/solo.py. What is chosen is
+// remembered for each song on this computer.
+//
+// Loaded after app.js and practice.js and uses their helpers ($, el, state, run, hooks, player).
+"use strict";
+
+const leadView = { choices: null };
+
+function leadKept() {
+  try { return JSON.parse(localStorage.getItem("arranger.lead") || "{}"); } catch (e) { return {}; }
+}
+
+function leadRemember() {
+  if (!state.filename) return;
+  try {
+    const all = leadKept();
+    all[state.filename] = { view: $("view").value, melody: $("lead-melody").value, hook: $("lead-hook").value, pattern: $("lead-pattern").value,
+                            written: $("lead-written").checked, step: $("solo-step").value };
+    localStorage.setItem("arranger.lead", JSON.stringify(all));
+  } catch (e) { /* no storage here */ }
+}
+
+function fillSelect(id, options, value) {
+  const select = $(id);
+  select.replaceChildren(...options.map(([v, words]) => el("option", { value: String(v), text: words })));
+  if (options.some(([v]) => String(v) === String(value))) select.value = String(value);
+}
+
+// Only the choices that belong to what is showing.
+function leadShowChoices() {
+  const view = $("view").value;
+  $("lead-opts").hidden = view === "full" || view === "scale";
+  for (const label of document.querySelectorAll("#lead-opts label")) label.hidden = !label.classList.contains("for-" + view);
+}
+
+// A song was opened: offer its lines for the tune and the hook, with a first guess, or what was chosen last time.
+hooks.info = () => {
+  let c = null;
+  try { c = JSON.parse(state.web.lead_choices()); } catch (e) { /* no lead sheet for this one */ }
+  leadView.choices = c;
+  $("view").disabled = !c;
+  if (!c) { $("view").value = "full"; leadShowChoices(); return; }
+  const kept = leadKept()[state.filename] || {};
+  const lines = c.lines.map((n) => [n, n]);
+  fillSelect("lead-melody", lines, kept.melody || c.melody);
+  fillSelect("lead-hook", [["", "nothing"], ...lines], "hook" in kept ? kept.hook : c.hook);
+  fillSelect("lead-pattern", c.patterns, kept.pattern || "roots");
+  fillSelect("solo-step", c.steps.map(([n, words]) => [n, `${n}. ${words}`]), kept.step || 1);
+  $("lead-written").checked = "written" in kept ? !!kept.written : true;
+  $("view").value = ["lead", "solo", "scale"].includes(kept.view) ? kept.view : "full";
+  leadShowChoices();
+};
+
+// What the score should show, or nothing when the full score is wanted.
+hooks.lead = () => {
+  const c = leadView.choices;
+  const view = $("view").value;
+  if (!c || view === "full") return null;
+  if (view === "scale") return { kind: "scale", subtitle: "" };
+  const pattern = $("lead-pattern").value || "roots";
+  const words = (c.patterns.find(([k]) => k === pattern) || [, pattern])[1];
+  if (view === "solo") return { kind: "solo", pattern, bass: c.bass, step: Number($("solo-step").value) || 1, subtitle: "Solo loop. Left hand: " + words };
+  if (!$("lead-melody").value) return null;
+  return {
+    kind: "lead", melody: $("lead-melody").value, hook: $("lead-hook").value, pattern, bass: c.bass, written: $("lead-written").checked,
+    subtitle: "Lead sheet. Left hand: " + words,
+  };
+};
+
+// Show something else, as if it had been chosen by hand. Resolves when the score has been drawn.
+async function setView(view, choices) {
+  if ($("view").disabled) return false;
+  $("view").value = view;
+  for (const [id, value] of Object.entries(choices || {})) if ([...$(id).options].some((o) => o.value === String(value))) $(id).value = String(value);
+  leadShowChoices();
+  leadRemember();
+  await run();
+  return true;
+}
+
+hooks.leadSaid = (text) => { $("lead-say").textContent = text || ""; };
+
+for (const id of ["view", "lead-melody", "lead-hook", "lead-pattern", "lead-written", "solo-step"]) {
+  $(id).addEventListener("change", () => {
+    leadShowChoices();
+    leadRemember();
+    run();
+  });
+}
+
+// ---------------------------------------------------------------- the keyboard under the solo loop
+
+const KEYS = { low: 48, high: 84 };      // the C below middle C up to the C two octaves above it
+const BLACK = [1, 3, 6, 8, 10];
+
+function drawKeys() {
+  const solo = state.result && state.result.solo;
+  $("solo-strip").hidden = !solo;
+  if (!solo) return;
+  const box = $("keys");
+  box.replaceChildren();
+  const whites = [];
+  for (let p = KEYS.low; p <= KEYS.high; p++) if (!BLACK.includes(p % 12)) whites.push(p);
+  const width = 100 / whites.length;
+  const key = (p, black, left) => {
+    const safe = solo.pcs.includes(p % 12);
+    const k = el("div", { class: "key" + (black ? " black" : "") + (safe ? " safe" : "") + (p % 12 === solo.home ? " home" : ""), "data-pitch": p },
+      safe ? el("span", { text: solo.names[p % 12] }) : "");
+    k.style.left = left + "%";
+    k.style.width = (black ? width * 0.62 : width) + "%";
+    return k;
+  };
+  whites.forEach((p, i) => box.append(key(p, false, i * width)));
+  whites.forEach((p, i) => { if (BLACK.includes((p + 1) % 12) && p + 1 <= KEYS.high) box.append(key(p + 1, true, (i + 1) * width - width * 0.31)); });
+  $("solo-say").textContent = [solo.says, solo.guitar, "Let the page play the left hand (Play: the left hand only) until yours runs by itself."].filter(Boolean).join(" ");
+  ringChord(null);
+}
+
+// Ring the notes of the chord that is sounding (step 4 asks for them on the strong beats; at the other steps they are a quiet hint).
+let ringed = null;
+function ringChord(chord) {
+  if (chord === ringed) return;
+  ringed = chord;
+  $("solo-chord").textContent = chord ? chord[1] : "";
+  for (const k of $("keys").children) k.classList.toggle("ring", !!chord && chord[2].includes(Number(k.dataset.pitch) % 12));
+}
+
+hooks.tick = (quarter) => {
+  const solo = state.result && state.result.solo;
+  if (!solo) return;
+  let found = null;
+  for (const c of solo.chords) { if (c[0] <= quarter + 0.02) found = c; else break; }
+  ringChord(found);
+};
+
+// A key Tim struck lights up: green on a safe note, red outside them. Left-hand notes are left alone.
+hooks.struck = (pitch) => {
+  const solo = state.result && state.result.solo;
+  if (!solo || pitch < solo.split) return;
+  const k = $("keys").querySelector(`[data-pitch="${pitch}"]`);
+  if (!k) return;
+  const cls = solo.pcs.includes(pitch % 12) ? "hit" : "miss";
+  k.classList.add(cls);
+  setTimeout(() => k.classList.remove(cls), 260);
+};
+
+hooks.drawn = drawKeys;

@@ -1,0 +1,231 @@
+/* Layout: a one-screen workbench. A narrow column on the left holds the Original and the recipe;
+   the rest is the score on a sheet of paper, under a transport bar. */
+:root {
+  --ink: #1d2433;
+  --ink-soft: #5b6475;
+  --desk: #eef0f4;
+  --panel: #ffffff;
+  --rule: #d5d9e2;
+  --accent: #2f5fd0;
+  --accent-ink: #ffffff;
+  --accent-wash: #e6edfc;
+  --warn: #a5351c;
+  --warn-wash: #fbe9e4;
+  --good: #1f7a4d;
+  --paper: #ffffff;
+  --paper-ink: #111111;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ink: #e7eaf1; --ink-soft: #9aa3b5; --desk: #14171d; --panel: #1d2129; --rule: #343a47;
+    --accent: #7fa2f5; --accent-ink: #0e1422; --accent-wash: #232d47; --warn: #f0937c; --warn-wash: #3a211b; --good: #6fcf9f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --ink: #e7eaf1; --ink-soft: #9aa3b5; --desk: #14171d; --panel: #1d2129; --rule: #343a47;
+  --accent: #7fa2f5; --accent-ink: #0e1422; --accent-wash: #232d47; --warn: #f0937c; --warn-wash: #3a211b; --good: #6fcf9f;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--desk); color: var(--ink); font: 15px/1.45 var(--font-body); display: flex; flex-direction: column; }
+button, input, select { font: inherit; color: inherit; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+h1 { font-size: 18px; font-weight: 600; letter-spacing: 0.01em; }
+h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+header.top { display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--rule); flex-wrap: wrap; }
+/* The song's line keeps a readable width: when a long message will not fit beside it, the message moves to a line of its own. */
+header.top .song { color: var(--ink-soft); flex: 1 1 18em; min-width: min(18em, 100%); }
+#status { font-size: 13px; color: var(--ink-soft); flex: 0 1 auto; min-width: 0; max-width: 100%; }
+#status.busy::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 6px; animation: pulse 1s infinite alternate; }
+#status.bad { color: var(--warn); }
+@keyframes pulse { from { opacity: 0.25; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #status.busy::before { animation: none; } }
+
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(280px, 360px) 1fr; }
+aside { overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 20px; border-right: 1px solid var(--rule); background: var(--panel); }
+section { display: flex; flex-direction: column; gap: 8px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+.btn { border: 1px solid var(--rule); background: var(--panel); border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn.main { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn.small { padding: 2px 8px; font-size: 13px; }
+.btn.quiet { border-color: transparent; color: var(--ink-soft); }
+select, textarea, input[type="text"], input[type="number"] { border: 1px solid var(--rule); background: var(--panel); border-radius: 6px; padding: 6px 8px; max-width: 100%; }
+
+#lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+#lines li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px dotted var(--rule); }
+#lines .meta { color: var(--ink-soft); font: 12px var(--font-num); white-space: nowrap; }
+
+#moves { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; counter-reset: move; }
+.move { border: 1px solid var(--rule); border-left: 4px solid var(--accent); border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; background: var(--panel); }
+.move .head { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; }
+.move .head::before { counter-increment: move; content: counter(move); font: 12px var(--font-num); color: var(--ink-soft); min-width: 1.2em; }
+.move .name { font-weight: 600; flex: 1; white-space: nowrap; }
+.move .did { font-size: 13px; color: var(--ink-soft); }
+.move.failed { border-left-color: var(--warn); background: var(--warn-wash); }
+.move.failed .did { color: var(--warn); }
+.move.skipped { border-left-color: var(--rule); opacity: 0.6; }
+.empty { color: var(--ink-soft); font-size: 14px; }
+
+.stage { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.transport { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--rule); background: var(--panel); }
+.transport label { font-size: 13px; color: var(--ink-soft); display: flex; align-items: center; gap: 6px; }
+.transport output { font: 13px var(--font-num); min-width: 5.5em; }
+.transport input[type="number"] { width: 5em; }
+.spacer { flex: 1; }
+#reach { font-size: 13px; color: var(--ink-soft); }
+.sheet-wrap { flex: 1; min-height: 0; overflow: auto; padding: 16px; }
+#sheet { background: var(--paper); color: var(--paper-ink); border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18); padding: 12px; min-height: 200px; max-width: 1100px; margin: 0 auto; }
+#sheet-note { max-width: 1100px; margin: 0 auto 10px; font-size: 14px; color: var(--ink-soft); }
+
+dialog { border: 1px solid var(--rule); border-radius: 10px; padding: 0; background: var(--panel); color: var(--ink); width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); }
+dialog::backdrop { background: rgba(10, 14, 24, 0.45); }
+dialog form { display: flex; flex-direction: column; gap: 12px; padding: 18px; }
+dialog h3 { font-size: 17px; }
+dialog .says { color: var(--ink-soft); margin: 0; font-size: 14px; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field > span { font-size: 13px; font-weight: 600; }
+.field .hint { font-size: 12px; color: var(--ink-soft); font-weight: 400; }
+.field select[multiple] { min-height: 9em; }
+details.more summary { cursor: pointer; color: var(--ink-soft); font-size: 13px; }
+details.more > div { display: flex; flex-direction: column; gap: 12px; padding-top: 10px; }
+dialog .row.end { justify-content: flex-end; }
+
+@media (max-width: 760px) {
+  main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; overflow-y: auto; }
+  aside { border-right: 0; border-bottom: 1px solid var(--rule); overflow: visible; }
+  .stage { min-height: 70vh; }
+}
+
+.field textarea { width: 100%; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; }
+
+.transport.practice { padding-top: 6px; padding-bottom: 8px; }
+.row-name { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft); }
+#count { font: 600 20px var(--font-num); min-width: 9em; text-align: right; color: var(--ink); }
+#count .beat { display: inline-block; min-width: 1.2em; text-align: center; }
+
+/* The panel on the left put away: the score gets the whole width. */
+body.wide main { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+body.wide aside { display: none; }
+body.wide #sheet, body.wide #sheet-note { max-width: none; }
+
+/* The bars chosen for practice, tinted on the score; any bar can be clicked to choose it. */
+#sheet { position: relative; }
+#sheet svg { cursor: pointer; }
+.bar-marks { position: absolute; left: 0; top: 0; pointer-events: none; }
+.bar-marks div { position: absolute; background: rgba(60, 110, 230, 0.10); border-top: 2px solid rgba(60, 110, 230, 0.55); border-bottom: 2px solid rgba(60, 110, 230, 0.55); }
+.bar-marks div.first { border-left: 3px solid rgba(60, 110, 230, 0.8); }
+.bar-marks div.last { border-right: 3px solid rgba(60, 110, 230, 0.8); }
+
+/* Asking for a change in words */
+#talk { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; font-size: 14px; }
+#talk:empty { display: none; }
+#talk .you { align-self: flex-end; max-width: 90%; background: var(--accent); color: var(--accent-ink); border-radius: 10px 10px 2px 10px; padding: 6px 10px; white-space: pre-wrap; }
+#talk .claude { align-self: flex-start; max-width: 95%; border: 1px solid var(--rule); border-radius: 10px 10px 10px 2px; padding: 6px 10px; white-space: pre-wrap; }
+#talk .note { font-size: 13px; color: var(--ink-soft); }
+#talk .note.bad { color: var(--warn); }
+#ask-words { width: 100%; resize: vertical; font: inherit; }
+#pending { border: 1px solid var(--accent); border-radius: 6px; padding: 6px 8px; }
+[hidden] { display: none !important; }
+
+/* The song shelf */
+#shelf-songs { width: 100%; }
+#shelf-versions { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+#shelf-versions li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 6px; }
+#shelf-versions li.meta { display: block; border: 0; padding: 0 0 2px; }
+#shelf-versions li.open { background: var(--panel); border-color: var(--accent); }
+#shelf-versions .what { display: flex; flex-direction: column; min-width: 0; }
+#shelf-versions .vname { font-weight: 500; overflow-wrap: anywhere; }
+#shelf-versions li.open .vname { font-weight: 700; }
+#shelf-versions .acts { display: flex; gap: 4px; }
+#shelf-versions .meta { color: var(--ink-soft); font-size: 12px; }
+#shelf-name { flex: 1 1 auto; font: inherit; }
+
+/* Style versions */
+#style-pick { flex: 1 1 auto; }
+#style-where { width: 100%; font: inherit; }
+#style-results { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+#style-results li { border: 1px solid var(--rule); border-radius: 6px; padding: 6px 8px; }
+#style-results li.open { border-color: var(--accent); }
+#style-results .says { color: var(--ink-soft); font-size: 13px; margin: 2px 0 4px; }
+
+/* Fewer controls: only Play and where the music is, so more of the score shows */
+#count-mini { display: none; }
+body.compact #count-mini { display: inline; }
+body.compact .transport.practice { display: none; }
+body.compact .transport:not(.practice) > label, body.compact #reach { display: none; }
+body.compact .transport:not(.practice) { padding-top: 6px; padding-bottom: 6px; }
+body.compact header.top { padding-top: 6px; padding-bottom: 6px; }
+
+/* Listening: the row above the score, the marks on the bars, and the Practice panel. */
+.transport.listen output { min-width: 0; }
+#listen-say { max-width: 62ch; white-space: normal; text-align: right; line-height: 1.35; font-family: inherit; color: var(--ink); }
+#kb-say.bad { color: var(--warn); }
+#wait.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.listen-marks { position: absolute; left: 0; top: 0; pointer-events: none; }
+.listen-marks div { position: absolute; border-radius: 3px; }
+.listen-marks div.wrong { background: rgba(214, 60, 50, 0.13); box-shadow: inset 0 0 0 2px rgba(214, 60, 50, 0.6); }
+.listen-marks div.time { background: rgba(225, 150, 20, 0.14); box-shadow: inset 0 0 0 2px rgba(205, 130, 10, 0.65); }
+.listen-marks div.apart { background: rgba(130, 80, 200, 0.12); box-shadow: inset 0 0 0 2px rgba(130, 80, 200, 0.6); }
+.listen-marks span { position: absolute; left: 2px; top: -15px; font: 600 11px/14px var(--font-body); white-space: nowrap; padding: 0 4px; border-radius: 3px; color: #fff; }
+.listen-marks .wrong span { background: #b8332a; }
+.listen-marks .time span { background: #9a6200; }
+.listen-marks .apart span { background: #6a3fb0; }
+#sheet.slip { box-shadow: 0 0 0 3px rgba(214, 60, 50, 0.55); }
+#mastered { margin: 0 0 6px; font-size: 14px; }
+#mastered.yes { color: var(--good); font-weight: 600; }
+#spots { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+#spots li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 6px; }
+#spots li.open { border-color: var(--accent); }
+#spots .what { display: flex; flex-direction: column; min-width: 0; }
+#spots .meta { color: var(--ink-soft); font-size: 12px; }
+#spots .acts { display: flex; gap: 4px; }
+#practice-section .rule { font-size: 13px; color: var(--ink-soft); margin: 8px 0 4px; line-height: 1.7; }
+#practice-section .rule input { width: 3.6em; }
+
+/* The lead sheet's row. */
+.transport.view #lead-opts { display: contents; }
+.transport.view #lead-opts[hidden] { display: none; }
+#lead-say { max-width: 60ch; white-space: normal; text-align: right; line-height: 1.35; font-family: inherit; color: var(--ink-soft); }
+
+/* The solo loop: the chord sounding, what to play, and a keyboard with the safe notes marked. */
+#solo-strip { padding: 8px 16px 10px; background: var(--panel); border-bottom: 1px solid var(--rule); }
+#solo-strip[hidden] { display: none; }
+#solo-words { display: flex; gap: 14px; align-items: baseline; margin-bottom: 8px; font-size: 14px; color: var(--ink-soft); line-height: 1.4; }
+#solo-chord { font-size: 22px; color: var(--ink); min-width: 4.2em; font-variant-numeric: tabular-nums; }
+#keys { position: relative; height: 74px; max-width: 980px; user-select: none; }
+#keys .key { position: absolute; top: 0; height: 100%; box-sizing: border-box; background: #fff; border: 1px solid #8a8f98; border-radius: 0 0 4px 4px; display: flex; align-items: flex-end; justify-content: center; }
+#keys .key.black { height: 60%; background: #23262b; border-color: #23262b; z-index: 1; }
+#keys .key span { font: 600 10px/1 var(--font-body); margin-bottom: 4px; padding: 3px 0; width: 80%; max-width: 22px; text-align: center; border-radius: 9px; background: var(--accent); color: var(--accent-ink); }
+#keys .key.home span { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--accent); }
+#keys .key.ring { box-shadow: inset 0 0 0 3px #e0a31a; }
+#keys .key.black.ring { box-shadow: inset 0 0 0 3px #f2c14e; }
+#keys .key.hit { background: #7ed492; }
+#keys .key.miss { background: #f08a7e; }
+.listen-marks div.outside { background: rgba(225, 150, 20, 0.14); box-shadow: inset 0 0 0 2px rgba(205, 130, 10, 0.65); }
+.listen-marks .outside span { background: #9a6200; }
+#lead-opts label[hidden] { display: none; }
+
+/* A practice session. */
+#session { margin-bottom: 10px; }
+#session .session-ask { align-items: center; gap: 6px; font-size: 14px; }
+#session .session-ask input { width: 4em; }
+#session-card { border: 1px solid var(--accent); border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+#session-parts { margin: 0 0 6px; padding-left: 20px; font-size: 13px; color: var(--ink-soft); line-height: 1.5; }
+#session-parts li.now { color: var(--ink); font-weight: 500; }
+#session-parts li.done { text-decoration: line-through; opacity: 0.6; }
+#session-now { margin: 6px 0; font-size: 14px; line-height: 1.4; }
+#session-now .clock { font: 600 18px/1 var(--font-num); margin-right: 4px; }
+#session .row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+#due-songs { list-style: none; margin: 4px 0; padding: 0; font-size: 13px; }
+#due-songs li { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 4px 0; }

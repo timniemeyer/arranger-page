@@ -1,0 +1,83 @@
+# Eleanor Rigby, a playable two-hand version.
+# Made for the MuseScore full score (voices + string quartet). Holds no notes: only the moves.
+
+title = "Eleanor Rigby"
+composer = "John Lennon and Paul McCartney"
+subtitle = "Playable version 2, made by Arranger"
+
+# Name the chords from what the strings play, half a bar at a time.
+[[moves]]
+move = "find_chords"
+lines = ["Violin I", "Violin II", "Viola", "Cello"]
+per_bar = 2
+
+# Right hand: the tune, moved up to sit above middle C.
+[[moves]]
+move = "assign"
+line = "Paul I"
+to = "right.1"
+role = "melody"
+octave = "auto"
+
+# Where the voice rests for two beats or more, the first violin's line fills in (its hooks live there).
+[[moves]]
+move = "punch_in"
+lines = "Violin I"
+to = "right.1"
+when = "resting"
+role = "hook"
+min_gap = 2
+lead_in = 0.5
+min_pitches = 3
+
+# Left hand: the cello is the bass line.
+[[moves]]
+move = "assign"
+line = "Cello"
+to = "left.1"
+role = "bass"
+
+# Keep the bass on the beats so the hand is not chasing eighth notes.
+# Bars 30, 35, 59 and 60 hold the cello's running figures; they stay as written.
+[[moves]]
+move = "simplify"
+voice = "left.1"
+keep = "beats"
+protect_bars = [30, 35, 59, 60]
+
+# The string stabs, from the second violin and viola, above the bass.
+# They step aside in the bars where the bass runs.
+[[moves]]
+move = "punch_in"
+lines = ["Violin II", "Viola"]
+to = "left.2"
+when = "always"
+role = "hit"
+max_notes = 2
+max_length = 1
+skip_bars = [30, 35, 59, 60]
+
+# Keep the stabs on the beats too: the second violin's off-beat inner notes are left out.
+[[moves]]
+move = "simplify"
+voice = "left.2"
+keep = "beats"
+
+# Tim's reach is a ninth at best, so this easy version asks for nothing wider than an octave.
+[[moves]]
+move = "fit_to_me"
+comfortable = 12
+limit = 12
+
+# The stabs come from two string parts, and now and then one of them rests for a beat.
+# Give every strike under one chord the same two notes, so a repeated bar reads the same each time.
+[[moves]]
+move = "steady"
+voice = "left.2"
+span = "chord"
+
+# Once more, in case an evened-out chord is now too wide over a low bass note.
+[[moves]]
+move = "fit_to_me"
+comfortable = 12
+limit = 12

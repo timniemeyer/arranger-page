@@ -1,0 +1,98 @@
+# Sledgehammer, a playable two-hand version.
+# Made for the MuseScore band arrangement by Zoe Hollier. Holds no notes: only the moves.
+# Bar numbers count the bars as played, with the repeat written out.
+
+title = "Sledgehammer"
+composer = "Peter Gabriel"
+subtitle = "Playable version 2 (bass on the beats), made by Arranger"
+
+# Right hand: the tune.
+[[moves]]
+move = "assign"
+line = "Voice"
+to = "right.1"
+role = "melody"
+octave = "auto"
+
+# The horn hits, wherever the voice rests for a beat and a half or more.
+# All ten horn lines are folded together and the top three notes kept;
+# fast runs are played as a single line.
+[[moves]]
+move = "punch_in"
+lines = ["Trumpet 1", "Trumpet 2", "Trumpet 3", "Alto Sax 1", "Alto Sax 2", "Tenor Sax 1", "Tenor Sax 2", "Trombone 1", "Trombone 2", "Horn in B♭ alto"]
+to = "right.1"
+when = "resting"
+role = "hit"
+min_gap = 1.5
+lead_in = 0.5
+max_notes = 3
+pick = "top"
+fast_runs = "top"
+busy_beats = "top"
+
+# The flute of the opening, where nothing else is playing. Its fast flourish is thinned to its main notes.
+[[moves]]
+move = "punch_in"
+lines = "Flute"
+to = "right.1"
+when = "resting"
+role = "hook"
+min_gap = 2
+thin = "halves"
+
+# Where the right hand would still sit silent for a whole bar (the "improvise here" stretches),
+# borrow the arranger's piano part, thinned to beats and half-beats. A stand-in to adjust later.
+[[moves]]
+move = "punch_in"
+lines = "Piano (upper staff)"
+to = "right.1"
+when = "resting"
+role = "fill"
+min_gap = 4
+lead_in = 0.5
+max_notes = 3
+pick = "top"
+fast_runs = "top"
+thin = "halves"
+
+# Bars the right hand would still sit out while the band plays (17, 19, 51): the guitar's riff, on the beats and half-beats.
+[[moves]]
+move = "punch_in"
+lines = "Guitar"
+to = "right.1"
+when = "resting"
+role = "fill"
+min_gap = 4
+thin = "halves"
+
+# Left hand: the bass guitar.
+[[moves]]
+move = "assign"
+line = "Bass Guitar"
+to = "left.1"
+role = "bass"
+
+# Keep the bass on the beats: the ghost notes and the notes between the beats go.
+[[moves]]
+move = "simplify"
+voice = "left.1"
+keep = "beats"
+
+# Where the right hand is moving, the left keeps to the beat.
+[[moves]]
+move = "take_turns"
+voice = "left.1"
+
+# A bass note of two beats or more becomes a chord: two notes above a half note, three above a whole bar,
+# from what the piano and the horns are playing.
+[[moves]]
+move = "fill_bass"
+lines = ["Piano (upper staff)", "Piano (lower staff)", "Trumpet 1", "Trumpet 2", "Trumpet 3", "Alto Sax 1", "Alto Sax 2", "Tenor Sax 1", "Tenor Sax 2", "Trombone 1", "Trombone 2"]
+min_length = 2
+under_right = true
+
+# Nothing wider than an octave.
+[[moves]]
+move = "fit_to_me"
+comfortable = 12
+limit = 12

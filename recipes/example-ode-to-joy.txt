@@ -1,0 +1,36 @@
+# The example the screen opens with. Made for web/example/ode-to-joy.musicxml.
+
+title = "Ode to Joy (example)"
+composer = "Ludwig van Beethoven"
+subtitle = "A first version, made by Arranger"
+
+[[moves]]
+move = "find_chords"
+lines = ["Middle", "Bass"]
+per_bar = 2
+
+[[moves]]
+move = "assign"
+line = "Melody"
+to = "right.1"
+role = "melody"
+octave = "auto"
+
+[[moves]]
+move = "assign"
+line = "Bass"
+to = "left.1"
+role = "bass"
+
+[[moves]]
+move = "punch_in"
+lines = ["Middle"]
+to = "left.2"
+when = "always"
+role = "hit"
+max_notes = 2
+
+[[moves]]
+move = "fit_to_me"
+comfortable = 12
+limit = 12

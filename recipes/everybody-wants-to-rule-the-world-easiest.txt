@@ -1,0 +1,42 @@
+# Everybody Wants to Rule the World, the easiest two-hand version.
+# Made for the piano, vocal and guitar score (Voice, and a piano part on two staves). Holds no notes: only the moves.
+# Bar numbers count the bars as played, with the repeats written out (107 bars).
+
+title = "Everybody Wants To Rule The World"
+composer = "Tears for Fears"
+subtitle = "Easiest version (the tune, the riff, held chords), made by Arranger"
+
+# Right hand: the tune, where it is sung.
+[[moves]]
+move = "assign"
+line = "Voice"
+to = "right.1"
+role = "melody"
+octave = 0
+
+# The riff and the instrumental lines, as one line, only where the voice is silent for whole stretches:
+# the opening, the break in the middle, and the three bars before the last chorus.
+# The quiet chords the piano holds elsewhere are left out.
+[[moves]]
+move = "punch_in"
+lines = ["Piano (upper staff)"]
+to = "right.1"
+when = "resting"
+role = "hook"
+min_gap = 3
+max_notes = 1
+pick = "top"
+fast_runs = "top"
+bars = [1, 2, 3, 4, 5, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 93, 94, 95]
+
+# Left hand: one chord at each chord name, held. Nothing to keep time with yet: that comes with the next level.
+[[moves]]
+move = "steady_left"
+pattern = "held"
+keep_figures = false
+
+# Nothing wider than an octave in either hand.
+[[moves]]
+move = "fit_to_me"
+limit = 12
+comfortable = 12

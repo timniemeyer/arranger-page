@@ -1,0 +1,360 @@
+// Listening: what Tim played against what the score asks for. No page and no sound in here, only the
+// sums, so the same code is checked from the command line (tests/listen-test.mjs) and used by the page.
+//
+// Times are in quarter notes, as in the page's own note list: out.notes = [start, length, pitch, staccato, voice]
+// and out.bars = [start, length, beat]. A voice is "right.1", "left.1" and so on.
+"use strict";
+
+const Listen = (() => {
+  // The numbers behind the marks, in one place so they are easy to find and change.
+  const RULES = {
+    together: 0.02,       // notes starting within this many quarter notes are struck together
+    windowBeats: 0.45,    // a played note counts for a written one if it is within this share of a beat…
+    windowMin: 0.12,      // …but never less than this many seconds
+    windowMax: 0.35,      // …and never more than this
+    timingBeats: 0.15,    // a bar is rushing or dragging when it is off by this share of a beat on average…
+    timingMin: 60,        // …but never less than this many milliseconds
+    apart: 70,            // hands are "not together" when they land this many milliseconds apart
+    drillStart: 60,       // a trouble spot starts at this speed (percent)
+    drillStep: 10,        // and goes up by this much…
+    drillClean: 2,        // …after this many clean times round in a row
+    drillBack: 3,         // after this many misses in a row it goes down a step
+    drillSlowest: 40,
+  };
+
+  const handOf = (voice) => (String(voice).startsWith("left") ? "left" : "right");
+
+  function barAt(out, q) {
+    const bars = out.bars;
+    let lo = 0, hi = bars.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (bars[mid][0] <= q + 1e-6) lo = mid; else hi = mid - 1;
+    }
+    return lo + 1;
+  }
+
+  function range(out, from, to) {
+    return { startQ: out.bars[from - 1][0], endQ: out.bars[to - 1][0] + out.bars[to - 1][1] };
+  }
+
+  // What should be struck, moment by moment, in bars from..to for the hands listened to.
+  // Each moment: { q, bar, notes: [{pitch, hand}] }, a pitch once even if both hands have it.
+  function moments(out, from, to, hands) {
+    const { startQ, endQ } = range(out, from, to);
+    const list = [];
+    for (const [start, , pitch, , voice] of out.notes) {
+      if (start < startQ - 1e-6 || start >= endQ - 1e-6) continue;
+      const hand = handOf(voice);
+      if (hands !== "both" && hand !== hands) continue;
+      let m = list.length ? list[list.length - 1] : null;
+      if (!m || start - m.q > RULES.together) { m = { q: start, bar: barAt(out, start), notes: [] }; list.push(m); }
+      if (!m.notes.some((n) => n.pitch === pitch)) m.notes.push({ pitch, hand });
+    }
+    return list;
+  }
+
+  // One pass played along with the click, marked bar by bar.
+  //   opts   { from, to, hands, spq, freeFrom }  spq: seconds per quarter note at the speed played. hands may be "none".
+  //                                              freeFrom: notes from this pitch up are free (an improvising right hand)
+  //   played [{ q, pitch, loud }]                where each note Tim struck fell, in quarter notes
+  // Returns { bars: {n: {...}}, marked: [n…], total, lagMs, matched, hits: [{q, bar, hand, ms, loud}] }.
+  function score(out, opts, played) {
+    const { from, to, hands, spq } = opts;
+    const { startQ, endQ } = range(out, from, to);
+    const moms = moments(out, from, to, hands);
+    const bars = {};
+    for (let b = from; b <= to; b++) bars[b] = { expected: 0, missed: 0, extra: 0, offsets: [], apart: [], marks: [] };
+    const beatSec = (b) => out.bars[b - 1][2] * spq;
+    const windowSec = (b) => Math.min(RULES.windowMax, Math.max(RULES.windowMin, RULES.windowBeats * beatSec(b)));
+
+    const pool = played
+      .filter((p) => p.q >= startQ - RULES.windowMax / spq && p.q < endQ)
+      .map((p) => ({ ...p, used: false }))
+      .sort((a, b) => a.q - b.q);
+    let matched = 0;
+    const hits = [];
+    for (const m of moms) {
+      const w = windowSec(m.bar);
+      const landed = { left: null, right: null };
+      let sum = 0, got = 0;
+      for (const n of m.notes) {
+        bars[m.bar].expected++;
+        let best = null;
+        for (const p of pool) {
+          if (p.used || p.pitch !== n.pitch) continue;
+          const d = Math.abs(p.q - m.q) * spq;
+          if (d <= w && (!best || d < best.d)) best = { p, d };
+        }
+        if (!best) { bars[m.bar].missed++; continue; }
+        best.p.used = true;
+        matched++;
+        const ms = (best.p.q - m.q) * spq * 1000;
+        sum += ms; got++;
+        if (landed[n.hand] === null || ms < landed[n.hand]) landed[n.hand] = ms;
+        hits.push({ q: m.q, bar: m.bar, hand: n.hand, ms, loud: best.p.loud || 0 });
+      }
+      if (got) bars[m.bar].offsets.push(sum / got);
+      if (landed.left !== null && landed.right !== null) bars[m.bar].apart.push(Math.abs(landed.left - landed.right));
+    }
+    for (const p of pool) {
+      if (p.used || p.q < startQ - 1e-6) continue;   // a note before the start that fits nothing is not counted
+      if (opts.freeFrom !== undefined && p.pitch >= opts.freeFrom) continue;   // the free hand is judged elsewhere
+      bars[Math.min(to, Math.max(from, barAt(out, Math.max(p.q, startQ))))].extra++;
+    }
+
+    // The whole pass a little early or late is most often the loudspeakers or the cable, not the playing:
+    // it is taken out before the bars are judged, and said in words.
+    const all = [];
+    for (let b = from; b <= to; b++) all.push(...bars[b].offsets);
+    all.sort((a, b) => a - b);
+    const lagMs = all.length ? all[Math.floor(all.length / 2)] : 0;
+
+    const marked = [];
+    for (let b = from; b <= to; b++) {
+      const bar = bars[b];
+      if (bar.missed || bar.extra) bar.marks.push("wrong");
+      if (bar.offsets.length >= 2) {
+        const mean = bar.offsets.reduce((s, x) => s + x, 0) / bar.offsets.length - lagMs;
+        const limit = Math.max(RULES.timingMin, RULES.timingBeats * beatSec(b) * 1000);
+        bar.offMs = Math.round(mean);
+        if (mean < -limit) bar.marks.push("rushing");
+        else if (mean > limit) bar.marks.push("dragging");
+      }
+      if (bar.apart.length) {
+        const wide = bar.apart.filter((x) => x > RULES.apart).length;
+        if (wide >= Math.max(1, Math.ceil(bar.apart.length / 2))) bar.marks.push("apart");
+      }
+      delete bar.offsets; delete bar.apart;
+      if (bar.marks.length) marked.push(b);
+    }
+    return { bars, marked, total: to - from + 1, lagMs: Math.round(lagMs), matched, hits };
+  }
+
+  // How even one hand's notes were, from a pass's hits: in time and in loudness.
+  //   spread: most gaps between notes were within this many ms of even;  worst: the biggest hitch, {ms, q} (ms > 0: late)
+  //   soft, loud: the softest and loudest note (1 to 127);  uneven: the loudness wanders noticeably
+  function evenness(hits, hand) {
+    const mine = hits.filter((h) => h.hand === hand).sort((a, b) => a.q - b.q);
+    if (mine.length < 4) return null;
+    const devs = [];
+    let worst = { ms: 0, q: mine[0].q }, most = 0;
+    for (let i = 1; i < mine.length; i++) {
+      const dev = mine[i].ms - mine[i - 1].ms;
+      devs.push(Math.abs(dev));
+      // One late note makes two uneven gaps, the one into it and the one out of it: the first is the hitch.
+      if (Math.abs(dev) > most + 0.5) { most = Math.abs(dev); worst = { ms: Math.round(dev), q: mine[i].q }; }
+    }
+    devs.sort((a, b) => a - b);
+    const louds = mine.map((h) => h.loud).filter((v) => v > 0);
+    const mean = louds.reduce((s, v) => s + v, 0) / Math.max(1, louds.length);
+    const sd = Math.sqrt(louds.reduce((s, v) => s + (v - mean) * (v - mean), 0) / Math.max(1, louds.length));
+    return { spread: Math.round(devs[Math.floor(devs.length * 0.8)]), worst, soft: louds.length ? Math.min(...louds) : 0,
+             loud: louds.length ? Math.max(...louds) : 0, uneven: sd > 14 };
+  }
+
+  // The improvising hand over a solo loop: how many notes, how many outside the safe notes (and in which bars),
+  // and on how many strong beats (the first and middle of each bar) a note of the chord was struck.
+  //   solo   { pcs: [safe pitch classes], chords: [[start, name, [pitch classes]]], split }
+  function soloStats(out, solo, opts, played) {
+    const { from, to, spq } = opts;
+    const { startQ, endQ } = range(out, from, to);
+    const mine = played.filter((p) => p.pitch >= solo.split && p.q >= startQ - 0.25 && p.q < endQ);
+    const stats = { total: mine.length, outside: 0, outsideBars: {}, strong: 0, landed: 0 };
+    for (const p of mine) {
+      if (solo.pcs.includes(p.pitch % 12)) continue;
+      stats.outside++;
+      const b = Math.min(to, Math.max(from, barAt(out, Math.max(p.q, startQ))));
+      stats.outsideBars[b] = (stats.outsideBars[b] || 0) + 1;
+    }
+    const chordAt = (q) => { let found = null; for (const c of solo.chords) { if (c[0] <= q + 1e-6) found = c; else break; } return found; };
+    for (let b = from; b <= to; b++) {
+      const [start, length, beat] = out.bars[b - 1];
+      const beats = Math.round(length / beat);
+      const strong = beats >= 4 && beats % 2 === 0 ? [start, start + length / 2] : [start];
+      const near = Math.max(0.12, 0.3 * beat * spq);
+      for (const q of strong) {
+        const chord = chordAt(q);
+        if (!chord) continue;
+        stats.strong++;
+        if (mine.some((p) => Math.abs(p.q - q) * spq <= near && chord[2].includes(p.pitch % 12))) stats.landed++;
+      }
+    }
+    return stats;
+  }
+
+  // "Wait for me": the place moves on only when the right notes have been struck.
+  function waiter(moms) {
+    const w = {
+      i: 0, moms, wrong: {}, need: new Set(moms.length ? moms[0].notes.map((n) => n.pitch) : []),
+      get done() { return w.i >= moms.length; },
+      get now() { return moms[w.i] || null; },
+      // Returns "moved" (the moment is complete), "part" (right note, more to come), "again" (a note of this
+      // moment struck twice), "wrong", or "done".
+      press(pitch) {
+        if (w.done) return "done";
+        if (w.need.has(pitch)) {
+          w.need.delete(pitch);
+          if (w.need.size) return "part";
+          w.i++;
+          w.need = new Set(w.done ? [] : moms[w.i].notes.map((n) => n.pitch));
+          return "moved";
+        }
+        if (w.now.notes.some((n) => n.pitch === pitch)) return "again";
+        w.wrong[w.now.bar] = (w.wrong[w.now.bar] || 0) + 1;
+        return "wrong";
+      },
+      result(from, to) {
+        const bars = {}, marked = [];
+        for (let b = from; b <= to; b++) {
+          bars[b] = { extra: w.wrong[b] || 0, missed: 0, marks: w.wrong[b] ? ["wrong"] : [] };
+          if (w.wrong[b]) marked.push(b);
+        }
+        return { bars, marked, total: to - from + 1, lagMs: 0, matched: 0 };
+      },
+    };
+    return w;
+  }
+
+  // A clean play, for "mastered": the whole song, both hands, full speed, not stopped, and no more than
+  // about one bar in `oneIn` marked.
+  function allowed(total, oneIn) { return Math.round(total / Math.max(1, oneIn)); }
+  function cleanPlay(result, how, settings) {
+    if (!how.wholeSong) return { clean: false, why: "only the whole song counts" };
+    if (how.stopped) return { clean: false, why: "it was stopped before the end" };
+    if (how.hands !== "both") return { clean: false, why: "both hands count, not one" };
+    if (how.speed < 100) return { clean: false, why: "only full speed counts" };
+    const may = allowed(result.total, settings.oneIn);
+    if (result.marked.length > may) return { clean: false, why: `${result.marked.length} bars were marked, and ${may} ${may === 1 ? "is" : "are"} allowed` };
+    return { clean: true, why: "" };
+  }
+
+  // Marked bars that sit side by side become one trouble spot.
+  function spotsIn(result) {
+    const spots = [];
+    for (const b of result.marked) {
+      const last = spots[spots.length - 1];
+      const marks = result.bars[b].marks;
+      if (last && b === last.to + 1) { last.to = b; for (const m of marks) if (!last.why.includes(m)) last.why.push(m); }
+      else spots.push({ from: b, to: b, why: marks.slice() });
+    }
+    return spots;
+  }
+
+  // Add newly found spots to the kept list. One that touches a kept spot widens it (and opens it again if it had come clean).
+  function mergeSpots(kept, found, day) {
+    const list = kept.map((s) => ({ ...s, why: s.why.slice() }));
+    for (const f of found) {
+      const hit = list.find((s) => f.from <= s.to && f.to >= s.from);
+      if (hit) {
+        hit.from = Math.min(hit.from, f.from); hit.to = Math.max(hit.to, f.to);
+        for (const m of f.why) if (!hit.why.includes(m)) hit.why.push(m);
+        if (hit.done) { hit.done = false; hit.speed = RULES.drillStart; hit.streak = 0; hit.misses = 0; }
+        hit.seen = day;
+      } else list.push({ from: f.from, to: f.to, why: f.why.slice(), speed: RULES.drillStart, streak: 0, misses: 0, done: false, found: day, seen: day });
+    }
+    // Spots that have grown into each other become one.
+    list.sort((a, b) => a.from - b.from);
+    const out = [];
+    for (const s of list) {
+      const last = out[out.length - 1];
+      if (last && s.from <= last.to && !last.done && !s.done) {
+        last.to = Math.max(last.to, s.to);
+        for (const m of s.why) if (!last.why.includes(m)) last.why.push(m);
+        last.speed = Math.min(last.speed, s.speed);
+      } else out.push(s);
+    }
+    return out;
+  }
+
+  // One time round a trouble spot: slow to start, faster as it comes clean. Changes the spot; says what happened.
+  function drillStep(spot, clean) {
+    if (clean) {
+      spot.misses = 0;
+      spot.streak = (spot.streak || 0) + 1;
+      if (spot.streak < RULES.drillClean) return "clean";
+      spot.streak = 0;
+      if (spot.speed >= 100) { spot.done = true; return "done"; }
+      spot.speed = Math.min(100, spot.speed + RULES.drillStep);
+      return "faster";
+    }
+    spot.streak = 0;
+    spot.misses = (spot.misses || 0) + 1;
+    if (spot.misses >= RULES.drillBack && spot.speed > RULES.drillSlowest) {
+      spot.misses = 0;
+      spot.speed = Math.max(RULES.drillSlowest, spot.speed - RULES.drillStep);
+      return "slower";
+    }
+    return "again";
+  }
+
+  // ---- Sessions.
+  // A session sized to the time there is: Hands (the scale), Comp (a left-hand pattern on a loop), Tune (the
+  // arrangement) and Play (improvising). Hands is never more than three minutes; the tune gets the most.
+  // A song with no chord names has nothing to comp or solo over, so it gets Hands and Tune only.
+  function sessionPlan(minutes, hasChords) {
+    const total = Math.max(hasChords ? 4 : 2, Math.round(minutes));
+    if (!hasChords) {
+      const hands = Math.min(3, Math.max(1, Math.round(total * 0.2)));
+      return [{ part: "hands", minutes: hands }, { part: "tune", minutes: total - hands }];
+    }
+    const hands = Math.min(3, Math.max(1, Math.round(total * 0.2)));
+    const comp = Math.max(1, Math.round(total * 0.2));
+    const play = Math.max(1, Math.round(total * 0.2));
+    return [{ part: "hands", minutes: hands }, { part: "comp", minutes: comp }, { part: "tune", minutes: Math.max(1, total - hands - comp - play) }, { part: "play", minutes: play }];
+  }
+
+  const daysBetween = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 86400000);
+
+  // Old songs come back. A mastered song is due again after 3 days, then 7, 14 and 30, counted from the day it was
+  // last played; each time it is played through when due, the wait grows.
+  //   doc: a song's progress ({cleanDays, passes, reviews});  need: clean days for "mastered";  day: today, as 2026-12-11
+  const REVIEW_GAPS = [3, 7, 14, 30];
+  function due(doc, need, day) {
+    const clean = (doc && doc.cleanDays) || [];
+    const mastered = clean.length >= need;
+    const days = [...clean, ...(((doc && doc.passes) || []).map((p) => p.day))].filter(Boolean).sort();
+    if (!mastered || !days.length) return { mastered, due: false, since: null, gap: null };
+    const since = daysBetween(days[days.length - 1], day);
+    const gap = REVIEW_GAPS[Math.min((doc.reviews || 0), REVIEW_GAPS.length - 1)];
+    return { mastered, due: since >= gap, since, gap };
+  }
+
+  // The next bars to learn: the four after the furthest bar played so far.
+  function newBit(doc, bars) {
+    const reached = Math.max(0, ...(((doc && doc.passes) || []).filter((p) => p.kind === "along" || p.kind === "wait").map((p) => p.to || 0)));
+    if (reached >= bars) return null;
+    return { from: reached + 1, to: Math.min(bars, reached + 4) };
+  }
+
+  const WORDS = { wrong: "wrong notes", rushing: "rushing", dragging: "dragging", apart: "hands not together", outside: "outside notes" };
+
+  function barList(bars) {
+    // 3, 4, 5, 9 → "bars 3–5 and 9"
+    const runs = [];
+    for (const b of bars) {
+      const last = runs[runs.length - 1];
+      if (last && b === last[1] + 1) last[1] = b; else runs.push([b, b]);
+    }
+    const parts = runs.map(([a, b]) => (a === b ? String(a) : `${a}–${b}`));
+    const joined = parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0];
+    return (bars.length === 1 ? "bar " : "bars ") + joined;
+  }
+
+  // What a pass came to, in a sentence or two.
+  function say(result, how) {
+    const where = how.from === how.to ? `Bar ${how.from}` : `Bars ${how.from} to ${how.to}`;
+    const clean = result.total - result.marked.length;
+    const parts = [`${where}${how.speed ? ` at ${how.speed}%` : ""}: ${clean} of ${result.total} ${result.total === 1 ? "bar" : "bars"} clean.`];
+    for (const key of ["wrong", "rushing", "dragging", "apart"]) {
+      const bars = result.marked.filter((b) => result.bars[b].marks.includes(key));
+      if (bars.length) parts.push(`${WORDS[key][0].toUpperCase() + WORDS[key].slice(1)} in ${barList(bars)}.`);
+    }
+    if (Math.abs(result.lagMs) >= 40) parts.push(`On the whole about ${Math.abs(result.lagMs)} ms ${result.lagMs > 0 ? "behind" : "ahead of"} the click (taken out before marking).`);
+    return parts.join(" ");
+  }
+
+  return { RULES, WORDS, REVIEW_GAPS, sessionPlan, due, newBit, handOf, barAt, moments, score, evenness, soloStats, waiter, allowed, cleanPlay, spotsIn, mergeSpots, drillStep, barList, say };
+})();
+
+if (typeof module !== "undefined") module.exports = Listen;
