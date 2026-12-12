@@ -83,6 +83,17 @@ const store = {
       });
     } catch (e) { return []; }
   },
+  async del(key) {
+    if (!this.db) return;
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = this.db.transaction("kv", "readwrite");
+        tx.objectStore("kv").delete(key);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch (e) { /* left as it is */ }
+  },
   async set(key, value) {
     if (!this.db) return;
     try {
@@ -1576,6 +1587,7 @@ async function setUpShelf() {
     clearTimeout(late);
     state.shelf.songs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     drawShelf();
+    if (!state.shelf.relinkTried) { state.shelf.relinkTried = true; relink(); }
   }, (e) => {
     clearTimeout(late);
     $("shelf-now").textContent = "The shelf cannot be reached: " + ((e && e.message) || e);
@@ -1585,6 +1597,7 @@ async function setUpShelf() {
     state.shelf.version = "draft";
     await loadVersions(state.shelf.song);
     await newestWorkingCopy();
+    await adoptLocalPractice(state.shelf.song);
   }
   drawShelf();
   if (state.shelf.github) {
@@ -1601,6 +1614,51 @@ async function setUpShelf() {
     // A save still on its way to GitHub is lost if the tab closes: the browser asks first.
     window.addEventListener("beforeunload", (e) => { if (state.shelf.github && state.shelf.github.busy()) { e.preventDefault(); e.returnValue = ""; } });
   }
+}
+
+// The page remembers which shelf song is open, so a reload opens it as the shelf's (its practice kept there).
+function rememberLink() {
+  store.set("session", { bytes: state.bytes, midi: state.midi, filename: state.filename, meta: state.meta, moves: state.moves, song: state.shelf.song, zip: state.zip });
+}
+
+// A song open as a plain file (from a zip, or after a reload that lost the link: Dec 12) that is on the shelf
+// (same file name and size) is linked to it again, quietly.
+async function relink() {
+  if (state.shelf.song || !state.bytes || !state.filename) return;
+  const match = state.shelf.songs.find((x) => x.score && x.score.name === state.filename && x.score.size === state.bytes.length);
+  if (!match) return;
+  state.shelf.song = match.id;
+  state.shelf.listed = match.id;
+  state.shelf.version = "draft";
+  rememberLink();
+  await loadVersions(match.id);
+  await newestWorkingCopy();
+  const n = await adoptLocalPractice(match.id);
+  drawShelf();
+  if (n) status("This song is on your shelf: the practice kept in this browser has gone there too.");
+}
+
+// Practice kept in this browser for the open file (before it was on the shelf, or while the link was lost) is
+// added to the shelf song's practice, then taken out of this browser. Says how many records went.
+async function adoptLocalPractice(songId) {
+  if (!state.shelf.db || !songId || typeof emptyProgress !== "function") return 0;
+  const prefix = "practice:here:" + (state.filename || "") + "/";
+  let n = 0;
+  for (const key of await store.keys(prefix)) {
+    const local = await store.get(key);
+    if (!local) { await store.del(key); continue; }
+    const ref = state.shelf.db.doc(`${SHELF}/${songId}/practice/${key.slice(prefix.length)}`);
+    let kept = null;
+    try { kept = (await ref.get()).data() || null; } catch (e) { continue; }   // try again next time
+    const tidy = (d) => { const x = { ...emptyProgress(), ...(d || {}) }; for (const k of ["cleanDays", "spots", "passes"]) if (!Array.isArray(x[k])) x[k] = []; return x; };
+    const merged = Listen.mergeProgress(tidy(kept), tidy(local));
+    if (local.label && !merged.label) merged.label = local.label;
+    try { await ref.set(merged); } catch (e) { continue; }   // not saved: kept here, tried again next time
+    await store.del(key);
+    n++;
+  }
+  if (n && typeof coach === "object") { coach.key = null; if (typeof songCheck === "function") songCheck(); }
+  return n;
 }
 
 // The song open in this browser may have been changed on another computer since. Its working copy on the shelf
@@ -1725,6 +1783,7 @@ async function openFromShelf(songId, versionId) {
     state.shelf.song = songId;
     state.shelf.version = versionId;
     state.shelf.saved = version.updated || version.created;
+    await adoptLocalPractice(songId);
     store.set("session", { bytes: state.bytes, midi: state.midi, filename: state.filename, meta: state.meta, moves: state.moves, song: songId });
     await run();
     // A kept version opened becomes the working copy, so changes to it never touch the version itself.
@@ -1775,12 +1834,9 @@ async function putOnShelf() {
         kept++;
       } catch (e) { /* a version that cannot be read stays in the zip */ }
     }
-    const prefix = "practice:here:" + (state.filename || "") + "/";
-    for (const key of await store.keys(prefix)) {
-      const doc = await store.get(key);
-      if (doc) { await state.shelf.db.doc(`${SHELF}/${id}/practice/${key.slice(prefix.length)}`).set(doc); practised++; }
-    }
+    practised = await adoptLocalPractice(id);
     state.shelf.song = id;
+    rememberLink();
     state.shelf.listed = id;
     $("shelf-songs").value = id;
     await loadVersions(id);
