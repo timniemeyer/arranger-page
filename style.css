@@ -202,7 +202,8 @@ body.compact header.top { padding-top: 6px; padding-bottom: 6px; }
 /* The solo loop: the chord sounding, what to play, and a keyboard with the safe notes marked. */
 #solo-strip { padding: 8px 16px 10px; background: var(--panel); border-bottom: 1px solid var(--rule); position: sticky; top: 0; z-index: 5; }   /* stays in view where the whole page scrolls */
 #solo-strip[hidden] { display: none; }
-#solo-words { display: flex; gap: 14px; align-items: baseline; margin-bottom: 8px; font-size: 14px; color: var(--ink-soft); line-height: 1.4; }
+#solo-words { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin-bottom: 8px; font-size: 14px; color: var(--ink-soft); line-height: 1.4; }
+#solo-say { flex: 1 1 30em; min-width: 0; }
 #solo-chord { font-size: 22px; color: var(--ink); min-width: 4.2em; font-variant-numeric: tabular-nums; }
 #keys { position: relative; height: var(--keys-h, 96px); width: 100%; user-select: none; }   /* the whole width; taller with Size */
 #keys .key { position: absolute; top: 0; height: 100%; box-sizing: border-box; background: #fff; border: 1px solid #8a8f98; border-radius: 0 0 4px 4px; display: flex; align-items: flex-end; justify-content: center; }
@@ -222,6 +223,8 @@ body.compact header.top { padding-top: 6px; padding-bottom: 6px; }
 #keys .key.bebop span { background: #8a5cd0; color: #fff; }   /* step 8: the chord's bebop passing note */
 #keys .key.pair-a span { background: #2f5fd0; color: #fff; }  /* step 9: the first triad of the pair */
 #keys .key.pair-b span { background: #d07a1a; color: #fff; }  /* step 9: the second */
+#keys .key.slip span { background: #d07a1a; color: #fff; }    /* steps 10 and 11: the notes outside */
+#keys .key.slip-hit { background: #f3c48a; }
 #solo-chord { white-space: nowrap; }
 .listen-marks div.outside { background: rgba(225, 150, 20, 0.14); box-shadow: inset 0 0 0 2px rgba(205, 130, 10, 0.65); }
 .listen-marks .outside span { background: #9a6200; }

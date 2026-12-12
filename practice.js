@@ -156,9 +156,14 @@ function soloRound(out, run, played) {
   if (!stats.total) said.push(`Nothing in the right hand yet. Try a rhythm on ${solo.names[solo.home]}.`);
   else {
     const of = out.lead.step === 7 ? "outside the chord's scale" : out.lead.step === 9 ? "outside the triad pair" : "outside the safe notes";
-    if (solo.passing_ok) said.push(`Right hand: ${stats.total} note${stats.total === 1 ? "" : "s"}` + (stats.passing ? `, ${stats.passing} passing note${stats.passing === 1 ? "" : "s"}: ${stats.resolved} moved on to a chord note.` : ", all of them in the chord's scale."));
+    if (solo.outside) {
+      const o = Listen.outsideStats(out, pagePlaysLeft ? { ...solo, split: 0 } : solo, opts, played, $("solo-outside-time").value);
+      said.push(`Right hand: ${stats.total} note${stats.total === 1 ? "" : "s"}. ` + (o.trips
+        ? `Went outside ${o.trips} time${o.trips === 1 ? "" : "s"}, came back in time on ${o.back}` + (o.late.length ? ` (late in bar${o.late.length === 1 ? "" : "s"} ${[...new Set(o.late)].join(", ")}).` : ".")
+        : "No trip outside yet: play a phrase on the orange keys, then come home."));
+    } else if (solo.passing_ok) said.push(`Right hand: ${stats.total} note${stats.total === 1 ? "" : "s"}` + (stats.passing ? `, ${stats.passing} passing note${stats.passing === 1 ? "" : "s"}: ${stats.resolved} moved on to a chord note.` : ", all of them in the chord's scale."));
     else said.push(`Right hand: ${stats.total} note${stats.total === 1 ? "" : "s"}, ` + (stats.outside ? `${stats.outside} ${of}.` : "all of them safe."));
-    if ([4, 6, 7, 8, 9].includes(out.lead.step) && stats.strong) said.push(`A chord note on ${stats.landed} of ${stats.strong} strong beats.`);
+    if ([4, 6, 7, 8, 9, 10, 11].includes(out.lead.step) && stats.strong) said.push(`A chord note on ${stats.landed} of ${stats.strong} strong beats.`);
   }
   const judged = pagePlaysLeft ? { ...solo, split: 0 } : solo;
   if (out.lead.step === 5) {
@@ -169,7 +174,7 @@ function soloRound(out, run, played) {
       else if (!t.decorations) said.push("That was the tune as written: now dress it up.");
     }
   }
-  if ([6, 8, 9].includes(out.lead.step)) {
+  if ([6, 8, 9, 10, 11].includes(out.lead.step)) {
     const t = Listen.tradeStats(out, judged, opts, played);
     if (t.calls) {
       said.push(`You answered ${t.answered} of ${t.calls} call${t.calls === 1 ? "" : "s"}.`);

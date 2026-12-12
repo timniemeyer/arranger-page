@@ -221,6 +221,53 @@ const Listen = (() => {
     return stats;
   }
 
+  // Steps 10 and 11: how long Tim may stay outside, starting at time q. "auto" follows the song: over a chord of two
+  // bars or more, a bar; over a chord of a bar, two beats; where chords change faster, until the next strong beat.
+  // In every case back by the time the chord changes. The other choices are fixed ("chord": until it changes).
+  //   returns { q: quarter notes allowed, words }
+  function outsideAllowed(out, solo, q, choice) {
+    const chordAt = (t) => { let found = null; for (const c of solo.chords) { if (c[0] <= t + 1e-6) found = c; else break; } return found; };
+    const c = chordAt(q), bar = out.bars[barAt(out, q) - 1];
+    const [bStart, barLen, pulse] = bar;
+    const left = c ? Math.max(pulse / 2, c[0] + (c[7] || barLen) - q) : barLen;
+    const beats = (n) => `${n} beat${n === 1 ? "" : "s"}`;
+    if (choice === "beat") return { q: pulse, words: "a beat" };
+    if (choice === "2beats") return { q: 2 * pulse, words: beats(2) };
+    if (choice === "bar") return { q: barLen, words: "a bar" };
+    if (choice === "2bars") return { q: 2 * barLen, words: "two bars" };
+    if (choice === "chord") return { q: left, words: "the chord change" };
+    const len = c ? c[7] || 0 : 0;
+    let q2, words;
+    if (len >= 2 * barLen - 1e-6) { q2 = barLen; words = "a bar"; }
+    else if (len >= barLen - 1e-6) { q2 = 2 * pulse; words = beats(2); }
+    else {
+      const n = Math.round(barLen / pulse), strong = n >= 4 && n % 2 === 0 ? [bStart, bStart + barLen / 2, bStart + barLen] : [bStart, bStart + barLen];
+      q2 = Math.max(pulse / 2, Math.min(...strong.filter((t) => t > q + 1e-6)) - q); words = "the next strong beat";
+    }
+    if (left < q2 - 1e-6) { q2 = left; words = "the chord change"; }
+    return { q: q2, words };
+  }
+
+  // Steps 10 and 11: each time the right hand leaves home (the pentatonic and the chord's notes), did it come back in
+  // time? A trip starts at the first note off home and ends at the next note at home.
+  function outsideStats(out, solo, opts, played, choice) {
+    const { from, to } = opts;
+    const { startQ, endQ } = range(out, from, to);
+    const chordAt = (t) => { let found = null; for (const c of solo.chords) { if (c[0] <= t + 1e-6) found = c; else break; } return found; };
+    const mine = played.filter((p) => p.pitch >= solo.split && p.q >= startQ - 0.25 && p.q < endQ).sort((a, b) => a.q - b.q);
+    const home = (p) => { const c = chordAt(p.q + 0.12); return !c || (c[3] || solo.pcs).includes(p.pitch % 12); };
+    const stats = { trips: 0, back: 0, late: [] };
+    for (let i = 0; i < mine.length; i++) {
+      if (home(mine[i]) || (i > 0 && !home(mine[i - 1]))) continue;      // not the first note of a trip
+      stats.trips++;
+      const allowed = outsideAllowed(out, solo, mine[i].q, choice).q;
+      const backAt = mine.slice(i + 1).find(home);
+      if (backAt && backAt.q - mine[i].q <= allowed + 0.25) stats.back++;
+      else stats.late.push(barAt(out, Math.max(mine[i].q, startQ)));
+    }
+    return stats;
+  }
+
   // Step 5, decorating the tune: did it come through? A main note of the tune (one on a beat) counts when its key,
   // in any octave, was struck within half a beat of it. Every other note is a decoration, and free.
   function tuneStats(out, solo, opts, played) {
@@ -513,7 +560,7 @@ const Listen = (() => {
     return parts.join(" ");
   }
 
-  return { RULES, WORDS, REVIEW_GAPS, mergeProgress, mergeLog, sessionPlan, due, newBit, handOf, barAt, moments, pitchName, waitingFor, octaveWords, slipText, wrongCount, score, evenness, soloStats, tuneStats, tradeStats, waiter, allowed, cleanPlay, spotsIn, mergeSpots, drillStep, barList, say };
+  return { RULES, WORDS, REVIEW_GAPS, mergeProgress, mergeLog, sessionPlan, due, newBit, handOf, barAt, moments, pitchName, waitingFor, octaveWords, slipText, wrongCount, score, evenness, soloStats, tuneStats, tradeStats, outsideAllowed, outsideStats, waiter, allowed, cleanPlay, spotsIn, mergeSpots, drillStep, barList, say };
 })();
 
 if (typeof module !== "undefined") module.exports = Listen;

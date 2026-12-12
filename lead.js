@@ -32,7 +32,10 @@ function fillSelect(id, options, value) {
 function leadShowChoices() {
   const view = $("view").value;
   $("lead-opts").hidden = view === "full" || view === "scale";
-  for (const label of document.querySelectorAll("#lead-opts label")) label.hidden = !label.classList.contains("for-" + view);
+  const step = $("solo-step").value;
+  for (const label of document.querySelectorAll("#lead-opts label")) {
+    label.hidden = !label.classList.contains("for-" + view) || (!!label.dataset.steps && !label.dataset.steps.split(",").includes(step));
+  }
 }
 
 // A song was opened: offer its lines for the tune and the hook, with a first guess, or what was chosen last time.
@@ -65,7 +68,8 @@ hooks.lead = () => {
     const step = Number($("solo-step").value) || 1;
     // Step 5 writes the tune; step 6 places its calls from the first bar of the loop, so the loop opens with one.
     return { kind: "solo", pattern, bass: c.bass, step, melody: $("lead-melody").value, start: Number($("from-bar").value) || 1,
-             subtitle: "Solo loop. Left hand: " + words + (step === 5 ? ". Right hand: the tune, to decorate" : [6, 8, 9].includes(step) ? ". Right hand: the page's calls" : "") };
+             distance: Number($("solo-distance").value) || 1,
+             subtitle: "Solo loop. Left hand: " + words + (step === 5 ? ". Right hand: the tune, to decorate" : CALL_STEPS.includes(step) ? ". Right hand: the page's calls" : "") };
   }
   if (!$("lead-melody").value) return null;
   return {
@@ -88,7 +92,10 @@ async function setView(view, choices) {
 
 hooks.leadSaid = (text) => { $("lead-say").textContent = text || ""; };
 
-for (const id of ["view", "lead-melody", "lead-hook", "lead-pattern", "lead-written", "solo-step"]) {
+// The steps at which the page plays calls and Tim answers.
+const CALL_STEPS = [6, 8, 9, 10, 11];
+
+for (const id of ["view", "lead-melody", "lead-hook", "lead-pattern", "lead-written", "solo-step", "solo-distance"]) {
   $(id).addEventListener("change", () => {
     leadShowChoices();
     leadRemember();
@@ -103,7 +110,7 @@ for (const id of ["view", "lead-melody", "lead-hook", "lead-pattern", "lead-writ
 function soloHear() {
   if ($("view").value !== "solo") return;
   const step = Number($("solo-step").value);
-  const want = [6, 8, 9].includes(step) ? "both" : step === 5 && ($("hear").value === "both" || $("hear").value === "right") ? "left" : null;
+  const want = CALL_STEPS.includes(step) ? "both" : step === 5 && ($("hear").value === "both" || $("hear").value === "right") ? "left" : null;
   if (!want || $("hear").value === want) return;
   $("hear").value = want;
   $("hear").dispatchEvent(new Event("change"));
@@ -111,7 +118,7 @@ function soloHear() {
 
 // Step 6's calls start at the loop's first bar: a new first bar moves them.
 $("from-bar").addEventListener("change", () => {
-  if ($("view").value === "solo" && [6, 8, 9].includes(Number($("solo-step").value))) run();
+  if ($("view").value === "solo" && CALL_STEPS.includes(Number($("solo-step").value))) run();
 });
 
 // ---------------------------------------------------------------- the keyboard under the solo loop
@@ -162,11 +169,14 @@ function loopStart() {
 // Steps 7 and 8: label the keys of this chord's scale; the rest stay plain. Step 8 also labels the chord's bebop
 // passing note, in a second colour.
 // Step 9 colours the chord's two triads, one colour each.
-function labelScale(solo, pcs, bebop, pair) {
+// Steps 10 and 11 label the outside notes in orange.
+function labelScale(solo, pcs, bebop, pair, slip) {
   for (const k of $("keys").children) {
-    const pc = Number(k.dataset.pitch) % 12, safe = pcs.includes(pc), pass = bebop != null && pc === bebop && !safe;
+    const pc = Number(k.dataset.pitch) % 12, safe = pcs.includes(pc);
+    const pass = (bebop != null && pc === bebop && !safe) || (!!slip && slip.includes(pc));
     k.classList.toggle("safe", safe);
-    k.classList.toggle("bebop", pass);
+    k.classList.toggle("bebop", bebop != null && pc === bebop && !safe);
+    k.classList.toggle("slip", !!slip && slip.includes(pc));
     k.classList.toggle("pair-a", !!pair && pair[0][2].includes(pc));
     k.classList.toggle("pair-b", !!pair && pair[1][2].includes(pc));
     k.classList.toggle("home", pc === solo.home && safe);
@@ -182,9 +192,12 @@ function ringChord(chord) {
   if (chord === ringed) return;
   ringed = chord;
   const solo = state.result && state.result.solo;
-  if (solo && solo.by_chord && chord && chord[3]) labelScale(solo, chord[3], chord[4], chord[5]);
+  if (solo && solo.by_chord && chord && chord[3]) labelScale(solo, chord[3], chord[4], chord[5], chord[6]);
   const pair = chord && chord[5];
-  $("solo-chord").textContent = !chord ? "" : pair ? `${chord[1]}: ${pair.map((t) => solo.names[t[0]] + t[1]).join(" + ")}` : chord[1];
+  let words = !chord ? "" : pair ? `${chord[1]}: ${pair.map((t) => solo.names[t[0]] + t[1]).join(" + ")}` : chord[1];
+  // Steps 10 and 11: how long he may stay outside over this chord.
+  if (chord && solo && solo.outside) words += ` · back within ${Listen.outsideAllowed(state.result, solo, chord[0], $("solo-outside-time").value).words}`;
+  $("solo-chord").textContent = words;
   for (const k of $("keys").children) k.classList.toggle("ring", !!chord && chord[2].includes(Number(k.dataset.pitch) % 12));
 }
 
@@ -215,9 +228,13 @@ hooks.struck = (pitch) => {
   if (!k) return;
   const now = solo.by_chord && ringed ? ringed[3] : solo.pcs;
   // From step 8 a note outside the scale is not wrong: it may be a passing note. It lights up plain grey.
-  const cls = now.includes(pitch % 12) || (ringed && ringed[4] === pitch % 12) ? "hit" : solo.passing_ok || solo.no_marks ? "pass" : "miss";
+  const cls = now.includes(pitch % 12) || (ringed && ringed[4] === pitch % 12) ? "hit"
+    : ringed && ringed[6] && ringed[6].includes(pitch % 12) ? "slip-hit" : solo.passing_ok || solo.no_marks ? "pass" : "miss";
   k.classList.add(cls);
   setTimeout(() => k.classList.remove(cls), 260);
 };
 
 hooks.drawn = drawKeys;
+
+// A new "how long outside" shows at once beside the chord.
+$("solo-outside-time").addEventListener("change", () => { const r = ringed; ringed = undefined; ringChord(r); });

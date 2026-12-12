@@ -166,6 +166,11 @@
         <label class="for-lead" title="The line of the song that carries the tune.">Tune <select id="lead-melody"></select></label>
         <label class="for-lead" title="Shown in the right hand wherever the tune rests for two beats or more: the riff everyone knows.">Hook, where the tune rests <select id="lead-hook"></select></label>
         <label class="for-solo" title="What the right hand may play. Stay on a step until it is easy, then take the next.">Right hand <select id="solo-step"></select></label>
+        <label class="for-solo" data-steps="11" title="How far the orange notes are from home.">Distance <select id="solo-distance">
+          <option value="2">a whole step</option><option value="3">a minor third</option><option value="6">a tritone</option><option value="1">a half step</option></select></label>
+        <label class="for-solo" data-steps="10,11" title="How long you may stay outside before coming back. Worked out from the song: longer over a long chord.">How long outside <select id="solo-outside-time">
+          <option value="auto">as the song allows</option><option value="beat">a beat</option><option value="2beats">two beats</option>
+          <option value="bar">a bar</option><option value="2bars">two bars</option><option value="chord">until the chord changes</option></select></label>
         <label class="for-lead for-solo" title="A left-hand pattern written under this song's chord names. Easiest first.">Left hand <select id="lead-pattern"></select></label>
         <label class="for-lead" title="Untick it to play the pattern from memory: only the bass notes are written, and the page still listens for the pattern."><input type="checkbox" id="lead-written" checked> Write the left hand out</label>
       </div>
