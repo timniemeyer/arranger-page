@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- The Arranger's icon: three white keys and two black ones on the page's blue (as the Mac app's, drawn a
+       little larger so it still reads at the size of a browser tab). -->
+  <rect width="256" height="256" rx="56" fill="#2f5fd0"/>
+  <g fill="#ffffff">
+    <rect x="40" y="52" width="54" height="152" rx="6"/>
+    <rect x="101" y="52" width="54" height="152" rx="6"/>
+    <rect x="162" y="52" width="54" height="152" rx="6"/>
+  </g>
+  <g fill="#1d2433">
+    <rect x="80" y="52" width="34" height="92" rx="4"/>
+    <rect x="142" y="52" width="34" height="92" rx="4"/>
+  </g>
+</svg>
