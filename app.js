@@ -463,6 +463,7 @@ async function run() {
   $("clear").disabled = !state.moves.length;
   $("play").disabled = out.empty;
   $("listen").disabled = out.empty;
+  $("eighths-wrap").hidden = out.empty || !out.bars.some((b) => b[2] === 1.5);
   $("save-zip").disabled = state.arranged.empty;
   $("from-bar").max = out.bars.length;
   $("to-bar").max = out.bars.length;
@@ -737,14 +738,15 @@ function strike(pitch, when, seconds, loud) {
 }
 
 // The click: a short tick, higher on the first beat of a bar.
-function clickAt(when, first) {
+// `soft`: an eighth inside a beat of 6/8, 9/8 or 12/8, lower and quieter, so the beats still stand out.
+function clickAt(when, first, soft = false) {
   const ctx = player.ctx;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = "square";
-  osc.frequency.value = first ? 1760 : 1175;
+  osc.frequency.value = first ? 1760 : soft ? 880 : 1175;
   gain.gain.setValueAtTime(0, when);
-  gain.gain.linearRampToValueAtTime(first ? 0.16 : 0.1, when + 0.002);
+  gain.gain.linearRampToValueAtTime(first ? 0.16 : soft ? 0.045 : 0.1, when + 0.002);
   gain.gain.exponentialRampToValueAtTime(0.0005, when + 0.05);
   osc.connect(gain).connect(output());
   osc.start(when);
@@ -759,6 +761,12 @@ function practiceRange(out) {
   const typed = Number($("to-bar").value);
   const to = typed ? Math.min(Math.max(from, typed), last) : last;
   return { from, to, whole: !typed };
+}
+
+// The eighths between the beats, where a beat is a dotted quarter (6/8, 9/8, 12/8) and Eighths is ticked:
+// the second and third eighth of the beat, in quarter notes after it. Elsewhere none.
+function eighthsIn(beatLength) {
+  return beatLength === 1.5 && $("click-eighths").checked ? [0.5, 1] : [];
 }
 
 // Every beat in a stretch of bars: [when in quarter notes, is it the first of its bar, bar number, beat number].
@@ -814,7 +822,11 @@ function play(how = {}) {
   if ($("count-in").checked) {
     const [, length, beat] = out.bars[from - 1];
     const n = Math.max(1, Math.round(length / beat));
-    for (let k = 0; k < n; k++) { countIn.push([player.ctx.currentTime + lead + k * beat * spq, k + 1]); clickAt(countIn[k][0], k === 0); }
+    for (let k = 0; k < n; k++) {
+      countIn.push([player.ctx.currentTime + lead + k * beat * spq, k + 1]);
+      clickAt(countIn[k][0], k === 0);
+      for (const e of eighthsIn(beat)) clickAt(countIn[k][0] + e * spq, false, true);
+    }
     lead += n * beat * spq;
   }
 
@@ -846,8 +858,10 @@ function play(how = {}) {
         strike(pitch, Math.max(when, now), (ends - start) * spq * (staccato ? 0.5 : 1), loud);
       }
       while (click && pass.beat < pass.beats.length && pass.beats[pass.beat][0] < horizon) {
-        const [q, first] = pass.beats[pass.beat++];
-        clickAt(Math.max(pass.at + (q - pass.q0) * spq, now), first);
+        const [q, first, bar] = pass.beats[pass.beat++];
+        const at = pass.at + (q - pass.q0) * spq;
+        clickAt(Math.max(at, now), first);
+        for (const e of eighthsIn(out.bars[bar - 1][2])) clickAt(Math.max(at + e * spq, now), false, true);
       }
       if (loop && horizon >= endQ) passes.push({ at: pass.at + (endQ - pass.q0) * spq, note: loopNote, beat: 0, q0: loopQ, from: range.from, beats: loopBeats || beats });
       else break;
@@ -1970,3 +1984,7 @@ async function makeStyles() {
 $("style-go").addEventListener("click", makeStyles);
 
 boot();
+
+// Eighths in the click (6/8, 9/8, 12/8): on unless turned off, and remembered.
+try { if (localStorage.getItem("arranger.eighths") === "0") $("click-eighths").checked = false; } catch (e) { /* no storage here */ }
+$("click-eighths").addEventListener("change", () => { try { localStorage.setItem("arranger.eighths", $("click-eighths").checked ? "1" : "0"); } catch (e) { /* no storage here */ } });
