@@ -65,7 +65,7 @@ hooks.lead = () => {
     const step = Number($("solo-step").value) || 1;
     // Step 5 writes the tune; step 6 places its calls from the first bar of the loop, so the loop opens with one.
     return { kind: "solo", pattern, bass: c.bass, step, melody: $("lead-melody").value, start: Number($("from-bar").value) || 1,
-             subtitle: "Solo loop. Left hand: " + words + (step === 5 ? ". Right hand: the tune, to decorate" : step === 6 ? ". Right hand: the page's calls" : "") };
+             subtitle: "Solo loop. Left hand: " + words + (step === 5 ? ". Right hand: the tune, to decorate" : step === 6 || step === 8 ? ". Right hand: the page's calls" : "") };
   }
   if (!$("lead-melody").value) return null;
   return {
@@ -103,7 +103,7 @@ for (const id of ["view", "lead-melody", "lead-hook", "lead-pattern", "lead-writ
 function soloHear() {
   if ($("view").value !== "solo") return;
   const step = Number($("solo-step").value);
-  const want = step === 6 ? "both" : step === 5 && ($("hear").value === "both" || $("hear").value === "right") ? "left" : null;
+  const want = step === 6 || step === 8 ? "both" : step === 5 && ($("hear").value === "both" || $("hear").value === "right") ? "left" : null;
   if (!want || $("hear").value === want) return;
   $("hear").value = want;
   $("hear").dispatchEvent(new Event("change"));
@@ -111,7 +111,7 @@ function soloHear() {
 
 // Step 6's calls start at the loop's first bar: a new first bar moves them.
 $("from-bar").addEventListener("change", () => {
-  if ($("view").value === "solo" && Number($("solo-step").value) === 6) run();
+  if ($("view").value === "solo" && [6, 8].includes(Number($("solo-step").value))) run();
 });
 
 // ---------------------------------------------------------------- the keyboard under the solo loop
@@ -159,15 +159,17 @@ function loopStart() {
   return out.bars[b - 1][0];
 }
 
-// Step 7: label the keys of this chord's scale; the rest stay plain.
-function labelScale(solo, pcs) {
+// Steps 7 and 8: label the keys of this chord's scale; the rest stay plain. Step 8 also labels the chord's bebop
+// passing note, in a second colour.
+function labelScale(solo, pcs, bebop) {
   for (const k of $("keys").children) {
-    const pc = Number(k.dataset.pitch) % 12, safe = pcs.includes(pc);
+    const pc = Number(k.dataset.pitch) % 12, safe = pcs.includes(pc), pass = bebop != null && pc === bebop && !safe;
     k.classList.toggle("safe", safe);
+    k.classList.toggle("bebop", pass);
     k.classList.toggle("home", pc === solo.home && safe);
     const had = k.querySelector("span");
-    if (safe && !had) k.append(el("span", { text: solo.names[pc] }));
-    if (!safe && had) had.remove();
+    if ((safe || pass) && !had) k.append(el("span", { text: solo.names[pc] }));
+    if (!(safe || pass) && had) had.remove();
   }
 }
 
@@ -177,7 +179,7 @@ function ringChord(chord) {
   if (chord === ringed) return;
   ringed = chord;
   const solo = state.result && state.result.solo;
-  if (solo && solo.by_chord && chord && chord[3]) labelScale(solo, chord[3]);
+  if (solo && solo.by_chord && chord && chord[3]) labelScale(solo, chord[3], chord[4]);
   $("solo-chord").textContent = chord ? chord[1] : "";
   for (const k of $("keys").children) k.classList.toggle("ring", !!chord && chord[2].includes(Number(k.dataset.pitch) % 12));
 }
@@ -208,7 +210,8 @@ hooks.struck = (pitch) => {
   const k = $("keys").querySelector(`[data-pitch="${pitch}"]`);
   if (!k) return;
   const now = solo.by_chord && ringed ? ringed[3] : solo.pcs;
-  const cls = now.includes(pitch % 12) ? "hit" : "miss";
+  // From step 8 a note outside the scale is not wrong: it may be a passing note. It lights up plain grey.
+  const cls = now.includes(pitch % 12) || (ringed && ringed[4] === pitch % 12) ? "hit" : solo.passing_ok ? "pass" : "miss";
   k.classList.add(cls);
   setTimeout(() => k.classList.remove(cls), 260);
 };

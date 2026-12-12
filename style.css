@@ -218,6 +218,8 @@ body.compact header.top { padding-top: 6px; padding-bottom: 6px; }
 #solo-turn:empty { display: none; }
 #keys .key.hit { background: #7ed492; }
 #keys .key.miss { background: #f08a7e; }
+#keys .key.pass { background: #c9ccd3; }                  /* step 8: a passing note, not a mistake */
+#keys .key.bebop span { background: #8a5cd0; color: #fff; }   /* step 8: the chord's bebop passing note */
 .listen-marks div.outside { background: rgba(225, 150, 20, 0.14); box-shadow: inset 0 0 0 2px rgba(205, 130, 10, 0.65); }
 .listen-marks .outside span { background: #9a6200; }
 #lead-opts label[hidden] { display: none; }

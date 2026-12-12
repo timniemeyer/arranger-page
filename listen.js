@@ -186,8 +186,22 @@ const Listen = (() => {
     // Step 7: a note is judged by the scale of the chord sounding when it was struck (a little early counts for
     // the chord it leads into).
     const safeAt = (q) => { if (!solo.by_chord) return solo.pcs; const c = chordAt(q + 0.12); return c && c[3] ? c[3] : solo.pcs; };
+    // Step 8: a note outside the scale, off the beat, that moves by a half or whole step to a chord note is a
+    // passing note: counted as such, never as outside. One on a beat, or that goes nowhere, is "left hanging".
+    stats.passing = 0; stats.resolved = 0;
+    const sorted = solo.passing_ok ? [...mine].sort((a, b) => a.q - b.q) : [];
+    const onBeat = (q) => { const b = out.bars[barAt(out, q) - 1]; const off = (q - b[0]) % b[2]; return Math.min(off, b[2] - off) * spq <= 0.09; };
     for (const p of mine) {
       if (safeAt(p.q).includes(p.pitch % 12)) continue;
+      if (solo.passing_ok) {
+        const c = chordAt(p.q + 0.12);
+        if (c && c[4] === p.pitch % 12) continue;                      // the bebop passing note belongs to the scale
+        stats.passing++;
+        const i = sorted.indexOf(p), next = sorted[i + 1];
+        const nc = next && chordAt(next.q + 0.12);
+        if (!onBeat(p.q) && next && next.q - p.q <= 1.01 && Math.abs(next.pitch - p.pitch) <= 2 && nc && nc[2].includes(next.pitch % 12)) stats.resolved++;
+        continue;
+      }
       stats.outside++;
       const b = Math.min(to, Math.max(from, barAt(out, Math.max(p.q, startQ))));
       stats.outsideBars[b] = (stats.outsideBars[b] || 0) + 1;
