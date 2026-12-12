@@ -49,7 +49,7 @@ header.top .song { color: var(--ink-soft); flex: 1 1 18em; min-width: min(18em, 
 @keyframes pulse { from { opacity: 0.25; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #status.busy::before { animation: none; } }
 
-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(280px, 360px) 1fr; }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(280px, 360px) 1fr; grid-template-rows: minmax(0, 1fr); }   /* the row is the window's height: a long panel scrolls, it never pushes the player bar off the screen */
 aside { overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 20px; border-right: 1px solid var(--rule); background: var(--panel); }
 section { display: flex; flex-direction: column; gap: 8px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -115,7 +115,7 @@ dialog .row.end { justify-content: flex-end; }
 #count .beat { display: inline-block; min-width: 1.2em; text-align: center; }
 
 /* The panel on the left put away: the score gets the whole width. */
-body.wide main { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+body.wide main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); }
 body.wide aside { display: none; }
 body.wide #sheet, body.wide #sheet-note { max-width: none; }
 
