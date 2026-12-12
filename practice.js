@@ -62,23 +62,7 @@ async function connectKeyboard(asked) {
         const link = document.createElement("a");
         link.href = where; link.target = "_blank"; link.rel = "noopener"; link.textContent = where;
         $("kb-say").append(" To practise with the keyboard, open this address in Chrome: ", link, ".");
-        // Where the Claude desktop app can install the page as a Mac app, offer that too: its own window may be allowed.
-        const offer = typeof appOffer === "function" ? await appOffer() : null;
-        if (offer && offer.install) {
-          const button = el("button", { class: "btn small", type: "button", text: "Try it as a Mac app",
-            title: "Installs this page as an app with its own window, from the Claude desktop app. Its window may be allowed to hear the keyboard; then your songs, Ask for a change and the keyboard are in one place." });
-          button.addEventListener("click", async () => {
-            let answer = "failed";
-            try { answer = await offer.install(); } catch (err) { /* said below */ }
-            button.remove();
-            $("kb-say").append(answer === "installed"
-              ? " Installing. Open Arranger from the Dock or Launchpad, and press Connect my keyboard there."
-              : answer === "cancelled" ? " Not installed." : " It could not be installed here.");
-          });
-          $("kb-say").append(" Or ", button);
-        } else if (offer && offer.installed) {
-          $("kb-say").append(" Or open the Arranger app on this computer (Dock or Launchpad) and press Connect my keyboard there.");
-        }
+        // The Mac app (installed from the Claude desktop app) is refused too: tried Dec 12, 2026. So it is not offered.
       } else if (where) {
         $("kb-say").append(" If Chrome asked and Block was pressed: click the icon at the left of the address, allow MIDI devices, and load the page again.");
       }

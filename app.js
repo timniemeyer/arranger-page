@@ -21,7 +21,7 @@ const state = {
   pending: null,                // {before} while a suggestion is showing and not yet kept
   asking: null,                 // the way to stop a question that is still being answered
   zip: null,                    // a song opened from a "Download this song" zip: {name, versions: [{name, text}]}
-  shelf: { db: null, assets: null, songs: [], song: null, version: null, versions: [], writing: Promise.resolve(), timer: null, saved: null },
+  shelf: { db: null, assets: null, files: null, github: null, songs: [], song: null, version: null, versions: [], writing: Promise.resolve(), timer: null, saved: null },
 };
 
 // Places where the listening code (practice.js) is told what the page is doing. Each is optional.
@@ -197,6 +197,7 @@ async function boot() {
 
   // If the page is hosted somewhere that offers its own save service, use it; otherwise the browser downloads directly.
   try { state.downloads = globalThis.claude ? await globalThis.claude.use("downloads") : null; } catch (e) { state.downloads = null; }
+  setUpKeys();
   await setUpAsking();
   await setUpShelf();
   await setUpDesktop();
@@ -219,10 +220,9 @@ async function loadStarters() {
 
 // ---------------------------------------------------------------- the Mac app
 //
-// The hosted page is refused a MIDI keyboard because claude.ai shows it inside a frame. Installed as an app from
-// the Claude desktop app, it gets a window of its own, which may be allowed to hear one: then the shelf, "Ask for
-// a change" and the keyboard are in one place. Not known until it is tried. Where the Claude desktop app can install
-// it, "Connect my keyboard" offers it when the keyboard is refused (see practice.js).
+// The page can be installed as an app from the Claude desktop app. Its window is refused a MIDI keyboard, like the
+// frame on claude.ai (tried Dec 12, 2026), so the app is not offered for practising; the practice page is. Someone
+// who installed it anyway still gets the app's own icon.
 
 async function setUpDesktop() {
   try { state.desktop = globalThis.claude ? await globalThis.claude.use("desktop") : null; } catch (e) { state.desktop = null; }
@@ -230,18 +230,6 @@ async function setUpDesktop() {
     // In the app's own window: give it an icon of its own.
     try { await state.desktop.app.dock.setIcon(appIcon()); } catch (e) { /* the stock icon, then */ }
   }
-}
-
-// What to offer when the keyboard is refused here: { install } (a button), { installed } (a line), or nothing.
-async function appOffer() {
-  const d = state.desktop;
-  if (!d || d.window || !d.install) return null;      // in the app already, or no Claude desktop app here
-  try {
-    const now = await d.install.state();
-    if (now === "available") return { install: () => d.install.request() };
-    if (now === "installed") return { installed: true };
-  } catch (e) { /* nothing to offer */ }
-  return null;
 }
 
 // The app's icon: three white keys and two black ones on the page's blue, drawn on a square.
@@ -1284,6 +1272,8 @@ $("save-recipe").addEventListener("click", () =>
 
 async function setUpAsking() {
   try { state.sample = globalThis.claude ? await globalThis.claude.use("sample") : null; } catch (e) { state.sample = null; }
+  // The practice page: Claude with the API key pasted on this computer (Song menu, On this computer).
+  if (!state.sample && !!!globalThis.claude && keyGet("claude")) state.sample = claudeSampler(keyGet("claude"));
   $("ask-section").hidden = !state.sample;
   $("ask-elsewhere").hidden = !!state.sample;     // the practice page: say where asking is
   $("ask-words").disabled = !state.sample;
@@ -1393,6 +1383,7 @@ async function ask() {
     if (state.asking.signal.aborted) { turn.note = "Stopped."; turn.bad = false; }
     else if (e && e.code === "not_granted") turn.note = "Claude was not allowed to answer here. Asking stays off until the page is opened again.";
     else if (e && e.code === "rate_limited") turn.note = "Claude is busy just now. Wait a minute and ask again.";
+    else if (e && (e.code === "bad_key" || e.code === "no_credit" || e.code === "offline")) turn.note = e.message;
     else turn.note = "Claude could not answer: " + ((e && e.message) || e);
     if (e && e.code === "not_granted") { $("ask-words").disabled = true; $("ask-go").disabled = true; }
   }
@@ -1441,16 +1432,20 @@ function fromBase64(text) {
 }
 
 async function shelfUpload(bytes, name) {
-  // Files are kept as text: the store takes text but not music files as they are.
+  const added = new Date().toISOString();
+  if (state.shelf.files) return { asset: await state.shelf.files.put(bytes), name, size: bytes.length, added };   // GitHub
+  // On claude.ai files are kept as text: the store takes text but not music files as they are.
   const got = await state.shelf.assets.upload(new Blob([toBase64(bytes)], { type: "text/plain" }));
-  return { asset: got.id, name, size: bytes.length, added: new Date().toISOString() };
+  return { asset: got.id, name, size: bytes.length, added };
 }
 
 async function versionMoves(v) {
   // A version holds its cards, or (when it was put there from outside the page, being large) the place they
   // are kept, perhaps with a few more cards after them.
   let moves = v.moves || [];
-  if (!v.moves && v.moves_file) {
+  if (!v.moves && v.moves_file && state.shelf.files) {
+    moves = JSON.parse(new TextDecoder().decode(await state.shelf.files.get(v.moves_file)));
+  } else if (!v.moves && v.moves_file) {
     const answer = await fetch("/_blob/" + v.moves_file);
     if (!answer.ok) throw new Error("the cards of " + (v.name || "a version") + " could not be fetched from the shelf");
     moves = JSON.parse(await answer.text());
@@ -1459,6 +1454,7 @@ async function versionMoves(v) {
 }
 
 async function shelfFetch(file) {
+  if (state.shelf.files) return state.shelf.files.get(file.asset);   // GitHub
   const answer = await fetch("/_blob/" + file.asset);
   if (!answer.ok) throw new Error("the file " + file.name + " could not be fetched from the shelf");
   return fromBase64(await answer.text());
@@ -1492,10 +1488,21 @@ async function setUpShelf() {
     state.shelf.db = globalThis.claude ? await globalThis.claude.use("db") : null;
     state.shelf.assets = globalThis.claude ? await globalThis.claude.use("assets") : null;
   } catch (e) { state.shelf.db = state.shelf.assets = null; }
-  if (!state.shelf.db || !state.shelf.assets) return;   // no shelf here: everything else works as before
+  if (!state.shelf.db || !state.shelf.assets) {
+    state.shelf.db = state.shelf.assets = null;
+    // The practice page: the shelf in Tim's private GitHub repo, with the key pasted on this computer.
+    const repo = (window.ARRANGER_CONFIG || {}).songsRepo;
+    if (!!globalThis.claude || !repo || !keyGet("github")) return;   // no shelf here: everything else works as before
+    const gh = githubStore(repo, keyGet("github"));
+    state.shelf.db = gh;
+    state.shelf.files = gh.files;
+    state.shelf.github = gh;
+  }
   $("shelf-section").hidden = false;
   $("song-download").hidden = true;                      // the shelf has its own
-  $("stays-here").textContent = "Files saved here go to your computer's downloads. The song shelf above keeps songs with the page.";
+  $("stays-here").textContent = state.shelf.github
+    ? "Files saved here go to your computer's downloads. Your songs above are kept in GitHub and follow you to any computer."
+    : "Files saved here go to your computer's downloads. The song shelf above keeps songs with the page.";
   const late = setTimeout(() => { $("shelf-now").textContent = "The shelf cannot be reached yet."; }, 10000);
   state.shelf.db.collection(SHELF).orderBy("updated", "desc").onSnapshot((snap) => {
     clearTimeout(late);
@@ -1509,8 +1516,46 @@ async function setUpShelf() {
     state.shelf.listed = state.shelf.song;
     state.shelf.version = "draft";
     await loadVersions(state.shelf.song);
+    await newestWorkingCopy();
   }
   drawShelf();
+  if (state.shelf.github) {
+    // Back from another computer: look again for songs and changes made there.
+    document.addEventListener("visibilitychange", async () => {
+      if (document.visibilityState !== "visible" || !state.shelf.db) return;
+      try {
+        const snap = await state.shelf.db.collection(SHELF).orderBy("updated", "desc").get();
+        state.shelf.songs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        if (state.shelf.song) { await loadVersions(state.shelf.song); await newestWorkingCopy(); }
+        drawShelf();
+      } catch (e) { /* said on the next save */ }
+    });
+    // A save still on its way to GitHub is lost if the tab closes: the browser asks first.
+    window.addEventListener("beforeunload", (e) => { if (state.shelf.github && state.shelf.github.busy()) { e.preventDefault(); e.returnValue = ""; } });
+  }
+}
+
+// The song open in this browser may have been changed on another computer since. Its working copy on the shelf
+// is the newest, so the cards are taken from there.
+async function newestWorkingCopy() {
+  const draft = state.shelf.versions.find((v) => v.id === "draft");
+  if (!draft || !state.info) return;
+  try {
+    const moves = await versionMoves(draft);
+    if (JSON.stringify(moves) === JSON.stringify(state.moves)) return;
+    const songId = state.shelf.song;
+    state.shelf.song = null;              // not saved back while it is put in
+    state.moves = moves;
+    state.meta = draft.meta || state.meta;
+    state.past = [];
+    state.future = [];
+    await run();
+    state.shelf.song = songId;
+    state.shelf.version = "draft";
+    state.shelf.saved = draft.updated || draft.created;
+    store.set("session", { bytes: state.bytes, midi: state.midi, filename: state.filename, meta: state.meta, moves: state.moves, song: songId, zip: state.zip });
+    status("Brought in the newest working copy of this song from your shelf.");
+  } catch (e) { /* keep what is here */ }
 }
 
 function currentSong() {
@@ -1650,10 +1695,29 @@ async function putOnShelf() {
     const now = new Date().toISOString();
     const song = { title, score: await shelfUpload(state.bytes, state.filename), midi: state.midi ? await shelfUpload(state.midi, state.filename.replace(/\.[^.]+$/, "") + ".mid") : null, editions: [], created: now, updated: now };
     await state.shelf.db.doc(`${SHELF}/${id}`).set(song);
+    // A song opened from a zip ("Download this song" on claude.ai or here): every version in it is kept on the
+    // shelf too, and the practice kept in this browser for it goes with it. So the zip is needed only once.
+    let kept = 0, practised = 0;
+    for (const v of (state.zip && state.zip.versions) || []) {
+      try {
+        const r = JSON.parse(state.web.recipe_from_toml(v.text));
+        if (v.name === "Working copy" && JSON.stringify(r.moves) === JSON.stringify(state.moves)) continue;   // it is the working copy
+        await state.shelf.db.collection(`${SHELF}/${id}/versions`).add({ kind: "kept", name: v.name === "Working copy" ? "Working copy (from the zip)" : v.name, moves: r.moves,
+          meta: { title: r.title || title, subtitle: r.subtitle || "", composer: r.composer || "" }, created: now, updated: now });
+        kept++;
+      } catch (e) { /* a version that cannot be read stays in the zip */ }
+    }
+    const prefix = "practice:here:" + (state.filename || "") + "/";
+    for (const key of await store.keys(prefix)) {
+      const doc = await store.get(key);
+      if (doc) { await state.shelf.db.doc(`${SHELF}/${id}/practice/${key.slice(prefix.length)}`).set(doc); practised++; }
+    }
     state.shelf.song = id;
     state.shelf.listed = id;
     $("shelf-songs").value = id;
-    status(title + " is on the shelf. Its working copy now saves itself.");
+    await loadVersions(id);
+    status(title + " is on the shelf. Its working copy now saves itself." + (kept ? ` ${kept} version${kept === 1 ? "" : "s"} from the zip ${kept === 1 ? "is" : "are"} kept with it.` : "")
+      + (practised ? " Your practice went with it." : ""));
   });
   shelfSaveSoon(0);
 }

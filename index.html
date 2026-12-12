@@ -37,6 +37,22 @@
         <button class="btn small" id="shelf-name-cancel" type="button">Cancel</button>
       </div>
     </section>
+      <section id="keys-section" hidden>
+        <h2>On this computer</h2>
+        <p class="empty" id="keys-why">Paste each key once on each computer. They stay in this browser and are never uploaded anywhere else.</p>
+        <div class="row">
+          <label for="key-github" class="key-label">GitHub key (your songs)</label>
+          <input type="password" id="key-github" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+          <button class="btn small" id="key-github-go" type="button">Save</button>
+        </div>
+        <p class="empty" id="key-github-say"></p>
+        <div class="row">
+          <label for="key-claude" class="key-label">Claude API key (Ask for a change)</label>
+          <input type="password" id="key-claude" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+          <button class="btn small" id="key-claude-go" type="button">Save</button>
+        </div>
+        <p class="empty" id="key-claude-say"></p>
+      </section>
       <section>
         <h2>Start from</h2>
         <div class="row">
@@ -178,7 +194,7 @@
         <span class="empty">Claude changes the cards, never the notes directly. Nothing is kept until you say so.</span>
       </div>
     </section>
-    <p class="empty" id="ask-elsewhere" data-modes="arrange" hidden>Ask for a change, and your songs on the shelf, are on the claude.ai page. Bring a song here from there with Download this song.</p>
+    <p class="empty" id="ask-elsewhere" data-modes="arrange" hidden>To ask for a change here, paste your Claude API key in the Song menu, under On this computer.</p>
 
     <section id="cards-section" data-modes="arrange">
       <div class="row spread">
@@ -277,6 +293,7 @@
 <script src="vendor/opensheetmusicdisplay.min.js"></script>
 <script src="config.js"></script>
 <script src="vendor/pyodide/pyodide.js"></script>
+<script src="github.js"></script>
 <script src="listen.js"></script>
 <script src="app.js"></script>
 <script src="practice.js"></script>

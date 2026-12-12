@@ -304,3 +304,7 @@ body.compact #message-line { display: none; }
 aside section p { margin: 0; }
 .display-button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; }
 .display-button .chev { color: var(--ink-soft); }
+
+/* On this computer: the two keys */
+.key-label { flex: 1 1 100%; font-size: 0.9em; }
+#keys-section input[type=password] { flex: 1 1 12em; min-width: 0; font-size: 16px; }
