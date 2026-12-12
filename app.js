@@ -1311,10 +1311,18 @@ $("note-names").addEventListener("change", () => {
   nameNotes();
 });
 
+// The keyboard over the solo loop grows with the score: 96 points high at the usual size, up to 200.
+function sizeKeys() {
+  const z = Number($("zoom").value) / 85;
+  document.documentElement.style.setProperty("--keys-h", Math.round(Math.min(200, Math.max(80, 96 * z))) + "px");
+  document.documentElement.style.setProperty("--keys-font", Math.round(Math.min(20, Math.max(12, 13 * z))) + "px");
+}
+
 function setSize(value) {
   const z = $("zoom");
   z.value = Math.max(Number(z.min), Math.min(Number(z.max), Math.round(value / 5) * 5));
   $("size-out").textContent = z.value + "%";
+  sizeKeys();
   try { localStorage.setItem("arranger.size", z.value); } catch (e) { /* no storage here */ }
   if (!state.osmd) return;
   state.osmd.zoom = Number(z.value) / 100;
@@ -1333,6 +1341,7 @@ $("size-down").addEventListener("click", () => setSize(Number($("zoom").value) -
 $("size-up").addEventListener("click", () => setSize(Number($("zoom").value) + 15));
 try { const kept = Number(localStorage.getItem("arranger.size")); if (kept) { $("zoom").value = kept; } } catch (e) { /* no storage here */ }
 $("size-out").textContent = $("zoom").value + "%";
+sizeKeys();
 
 $("save-zip").addEventListener("click", () => {
   const stem = fileStem();
