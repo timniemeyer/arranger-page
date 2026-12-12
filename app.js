@@ -462,6 +462,7 @@ async function run() {
   $("redo").disabled = !state.future.length;
   $("clear").disabled = !state.moves.length;
   $("play").disabled = out.empty;
+  $("listen").disabled = out.empty;
   $("save-zip").disabled = state.arranged.empty;
   $("from-bar").max = out.bars.length;
   $("to-bar").max = out.bars.length;
@@ -672,7 +673,7 @@ async function drawScore() {
 
 // ---------------------------------------------------------------- playback
 
-const player = { ctx: null, timer: null, live: [], secondsPerQuarter: 0.5, out: null, run: null };
+const player = { ctx: null, timer: null, live: [], secondsPerQuarter: 0.5, out: null, run: null, resume: null, bar: 0 };
 
 function stopPlayback() {
   if (player.timer) clearInterval(player.timer);
@@ -682,8 +683,11 @@ function stopPlayback() {
   if (was && hooks.stopped) hooks.stopped(was);
   for (const g of player.live) { try { g.gain.cancelScheduledValues(0); g.gain.setTargetAtTime(0, player.ctx.currentTime, 0.02); } catch (e) { /* already ended */ } }
   player.live = [];
-  $("play").textContent = "Play";
-  $("count").textContent = "";
+  $("play").textContent = player.resume ? "Resume" : "Play";
+  $("listen").textContent = "Listen";
+  $("pause").hidden = true;
+  $("count").textContent = player.resume ? `paused at bar ${player.resume.bar}` : "";
+  $("start-over").hidden = !player.resume;
   try { if (state.osmd && state.osmd.cursor) state.osmd.cursor.hide(); } catch (e) { /* no cursor */ }
 }
 
@@ -767,10 +771,13 @@ function beatsIn(out, from, to) {
   return beats;
 }
 
-function play() {
+// Play the bars chosen. { listen: true }: the page plays both hands and nothing played on the keyboard is marked.
+// After Pause, Play resumes from the bar it stopped in; Loop then goes round from the first bar chosen.
+function play(how = {}) {
   const out = state.result;
   if (!out || out.empty) return;
-  if (player.timer) { stopPlayback(); return; }
+  if (player.timer) { player.resume = null; stopPlayback(); return; }
+  const listen = !!how.listen;
   if (hooks.beforePlay) hooks.beforePlay();
   try {
     player.ctx = player.ctx || new (window.AudioContext || window.webkitAudioContext)();
@@ -781,11 +788,19 @@ function play() {
   }
   const speed = Number($("speed").value) / 100;
   const spq = player.secondsPerQuarter = 60 / (out.tempo * speed);
-  const { from, to, whole } = practiceRange(out);
+  const range = practiceRange(out);
+  const { to, whole } = range;
+  const resumed = player.resume && player.resume.bar > range.from && player.resume.bar <= to ? player.resume.bar : 0;
+  player.resume = null;
+  $("start-over").hidden = true;
+  const from = resumed || range.from;
   const loop = $("loop").checked;
-  const hear = $("hear").value;
+  const hear = listen ? "both" : $("hear").value;
   const click = $("click").checked || hear === "none";
   const startQ = out.bars[from - 1][0];
+  const loopQ = out.bars[range.from - 1][0];       // where a time round starts after the first
+  const loopNote = Math.max(0, out.notes.findIndex((n) => n[0] >= loopQ));
+  const loopBeats = resumed ? beatsIn(out, range.from, to) : null;
   // Playing to the end of the piece, let the last notes ring; stopping at a bar, stop at its bar line.
   const endQ = whole && !loop ? out.length + 1 : out.bars[to - 1][0] + out.bars[to - 1][1];
   const beats = beatsIn(out, from, to);
@@ -804,13 +819,15 @@ function play() {
   }
 
   // Each time round is a "pass": when it starts, and how far its notes and clicks have been handed to the sound engine.
-  const passes = [{ at: player.ctx.currentTime + lead, note: firstNote, beat: 0 }];
+  const passes = [{ at: player.ctx.currentTime + lead, note: firstNote, beat: 0, q0: startQ, from, beats }];
   let showing = null;
   let cursor = null;
   try { cursor = state.osmd && state.osmd.cursor; if (cursor) { cursor.reset(); cursor.show(); } } catch (e) { cursor = null; }
   $("play").textContent = "Stop";
+  if (listen) $("listen").textContent = "Stop";
+  $("pause").hidden = false;
   // What is being played, for the listening code: the bars, the speed, and when this time round began.
-  const run = player.run = { startQ, endQ, spq, from, to, whole, loop, hear, speed: Math.round(speed * 100), at: passes[0].at, finished: false };
+  const run = player.run = { startQ, endQ, spq, from, to, whole, loop, hear, listen, speed: Math.round(speed * 100), at: passes[0].at, finished: false };
 
   const timer = player.timer = setInterval(() => {
     const now = player.ctx.currentTime;
@@ -818,40 +835,43 @@ function play() {
     // Hand the sound engine everything that starts in the next third of a second, into the next time round if need be.
     for (let guard = 0; guard < 8; guard++) {
       const pass = passes[passes.length - 1];
-      const horizon = startQ + (ahead - pass.at) / spq;
+      const horizon = pass.q0 + (ahead - pass.at) / spq;
       while (pass.note < out.notes.length && out.notes[pass.note][0] < Math.min(horizon, endQ)) {
         const [start, dur, pitch, staccato, voice] = out.notes[pass.note++];
         if (!heard(voice)) continue;
-        const when = pass.at + (start - startQ) * spq;
+        const when = pass.at + (start - pass.q0) * spq;
         const ends = loop || !whole ? Math.min(start + dur, endQ) : start + dur;       // nothing rings over the end of the stretch
         // The tune a little to the fore when both hands play; a hand on its own at full strength.
         const loud = hear !== "both" ? 0.22 : voice === "right.1" ? 0.22 : 0.18;
         strike(pitch, Math.max(when, now), (ends - start) * spq * (staccato ? 0.5 : 1), loud);
       }
-      while (click && pass.beat < beats.length && beats[pass.beat][0] < horizon) {
-        const [q, first] = beats[pass.beat++];
-        clickAt(Math.max(pass.at + (q - startQ) * spq, now), first);
+      while (click && pass.beat < pass.beats.length && pass.beats[pass.beat][0] < horizon) {
+        const [q, first] = pass.beats[pass.beat++];
+        clickAt(Math.max(pass.at + (q - pass.q0) * spq, now), first);
       }
-      if (loop && horizon >= endQ) passes.push({ at: pass.at + (endQ - startQ) * spq, note: firstNote, beat: 0 });
+      if (loop && horizon >= endQ) passes.push({ at: pass.at + (endQ - pass.q0) * spq, note: loopNote, beat: 0, q0: loopQ, from: range.from, beats: loopBeats || beats });
       else break;
     }
     // Where the music is now: the latest time round that has begun.
     while (passes.length > 1 && passes[1].at <= now) {
       const ended = passes.shift();
       showing = null;
-      run.at = passes[0].at;
       if (hooks.roundEnded) hooks.roundEnded(run, ended.at, false);
       if (player.timer !== timer) return;   // the listening code stopped or restarted the music
+      run.at = passes[0].at;
+      run.startQ = passes[0].q0;            // after a resume, the next time round starts at the first bar chosen
+      run.from = passes[0].from;
     }
     const pass = passes[0];
-    const quarter = startQ + (now - pass.at) / spq;
-    if (quarter < startQ) {
+    const quarter = pass.q0 + (now - pass.at) / spq;
+    if (quarter < pass.q0) {
       const left = countIn.filter(([t]) => t <= now).length;
       count.textContent = left ? `count in: ${left}` : "";
     } else {
-      let i = beats.length - 1;
-      while (i > 0 && beats[i][0] > quarter + 1e-6) i--;
-      if (quarter < endQ && beats.length) count.replaceChildren(`bar ${beats[i][2]}  ·  beat `, el("span", { class: "beat" }, String(beats[i][3])));
+      const bs = pass.beats;
+      let i = bs.length - 1;
+      while (i > 0 && bs[i][0] > quarter + 1e-6) i--;
+      if (quarter < endQ && bs.length) { player.bar = bs[i][2]; count.replaceChildren((listen ? "listening: " : "") + `bar ${bs[i][2]}  ·  beat `, el("span", { class: "beat" }, String(bs[i][3]))); }
       // Walk the cursor up to where the music is; from the top again on each time round.
       try {
         if (cursor) {
@@ -1009,7 +1029,24 @@ $("move-form").addEventListener("submit", (e) => {
   setMoves(moves);
 });
 
-$("play").addEventListener("click", play);
+$("play").addEventListener("click", () => play());
+$("listen").addEventListener("click", () => {
+  if (player.timer) { const was = player.run && player.run.listen; player.resume = null; stopPlayback(); if (was) return; }
+  play({ listen: true });
+});
+// Pause: stop where the music is; Play (or Space) goes on from the start of that bar.
+$("pause").addEventListener("click", pause);
+function pause() {
+  if (!player.timer || !player.run) return;
+  const bar = player.bar || player.run.from;
+  const listened = player.run.listen;
+  player.resume = { bar, listen: listened };
+  stopPlayback();
+  if (listened) { $("play").textContent = "Play"; $("listen").textContent = "Resume"; }
+}
+$("start-over").addEventListener("click", () => { player.resume = null; stopPlayback(); });
+// Choosing other bars forgets where it paused.
+for (const id of ["from-bar", "to-bar"]) $(id).addEventListener("change", () => { if (player.resume && !player.timer) { player.resume = null; stopPlayback(); } });
 $("speed").addEventListener("input", () => { $("speed-out").textContent = $("speed").value + "%"; });
 $("speed").addEventListener("change", () => { if (player.timer) { stopPlayback(); play(); } });
 // Changing what is practised while it plays starts it again with the new choice.
@@ -1049,7 +1086,9 @@ document.addEventListener("keydown", (e) => {
   if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
   if ($("move-dialog").open || $("play").disabled) return;
   e.preventDefault();
-  $("play").click();
+  if (player.timer) pause();                     // Space pauses; Space again goes on from that bar
+  else if (player.resume && player.resume.listen) play({ listen: true });
+  else play();
 });
 try { if (localStorage.getItem("arranger.side") === "0") showSide(false); } catch (e) { /* no storage here */ }
 
@@ -1247,13 +1286,28 @@ $("note-names").addEventListener("change", () => {
   nameNotes();
 });
 
-$("zoom").addEventListener("change", () => {
+function setSize(value) {
+  const z = $("zoom");
+  z.value = Math.max(Number(z.min), Math.min(Number(z.max), Math.round(value / 5) * 5));
+  $("size-out").textContent = z.value + "%";
+  try { localStorage.setItem("arranger.size", z.value); } catch (e) { /* no storage here */ }
   if (!state.osmd) return;
-  state.osmd.zoom = Number($("zoom").value) / 100;
+  state.osmd.zoom = Number(z.value) / 100;
   state.osmd.render();
   markBars();
   nameNotes();
+}
+$("zoom").addEventListener("change", () => setSize(Number($("zoom").value)));
+$("zoom").addEventListener("input", () => { $("size-out").textContent = $("zoom").value + "%"; });
+$("more-toggle").addEventListener("click", () => {
+  const open = $("more-controls").classList.toggle("open");
+  $("more-toggle").setAttribute("aria-expanded", String(open));
+  $("more-toggle").textContent = open ? "Less ▴" : "More ▾";
 });
+$("size-down").addEventListener("click", () => setSize(Number($("zoom").value) - 15));
+$("size-up").addEventListener("click", () => setSize(Number($("zoom").value) + 15));
+try { const kept = Number(localStorage.getItem("arranger.size")); if (kept) { $("zoom").value = kept; } } catch (e) { /* no storage here */ }
+$("size-out").textContent = $("zoom").value + "%";
 
 $("save-zip").addEventListener("click", () => {
   const stem = fileStem();

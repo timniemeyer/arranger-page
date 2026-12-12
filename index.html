@@ -112,7 +112,7 @@
     <div class="menu right" id="display-menu" hidden>
       <section>
         <h2>The score</h2>
-        <label class="line">Size <input type="range" id="zoom" min="50" max="130" value="85" step="5"></label>
+        <label class="line">Size <input type="range" id="zoom" min="50" max="250" value="85" step="5"> <output id="size-out">85%</output></label>
         <label class="line" title="A finger number on every note: 1 is the thumb, 5 the little finger, in both hands. A first guess, to correct where it reads badly."><input type="checkbox" id="fingerings"> Finger numbers</label>
         <label class="line" title="The letter name of every note, on its note head: C, D, E, F, G, A, B, with a sharp or flat where the score has one."><input type="checkbox" id="note-names"> Note names</label>
         <label class="line" title="With one hand chosen under The page plays, show only that hand's notes in the score; the other staff is left empty."><input type="checkbox" id="show-one"> Show only the hand the page is not playing</label>
@@ -247,13 +247,18 @@
       <button class="btn small quiet" id="marks-clear" type="button" hidden>Clear the marks</button>
     </div>
     <div class="transport player" aria-label="Player">
-      <button class="btn main" id="play" type="button" disabled>Play</button>
+      <button class="btn main" id="play" type="button" disabled title="Play the bars chosen. Space pauses while it plays.">Play</button>
+      <button class="btn" id="pause" type="button" hidden title="Stop where you are. Play (or Space) goes on from the start of that bar.">Pause</button>
+      <button class="btn small quiet" id="start-over" type="button" hidden title="Forget where it paused: Play starts from the first bar chosen again.">Start over</button>
+      <button class="btn" id="listen" type="button" disabled title="Hear these bars played by the page, both hands. Nothing you play while listening is marked or counted.">Listen</button>
       <button class="btn" id="wait" type="button" disabled title="No clock: the place in the score moves on only when you play the right notes. It uses the bars chosen here.">Wait for me</button>
       <span class="divider" aria-hidden="true"></span>
       <label title="Or click a bar in the score.">Bars <input type="number" id="from-bar" min="1" value="1" aria-label="From bar"></label>
       <label title="Or hold Shift and click a bar in the score.">to <input type="number" id="to-bar" min="1" placeholder="end" aria-label="To bar"></label>
       <label title="Play those bars over and over until you press Stop."><input type="checkbox" id="loop"> Loop</label>
       <label>Speed <input type="range" id="speed" min="25" max="110" value="100" step="5"> <output id="speed-out">100%</output></label>
+      <button class="btn small" id="more-toggle" type="button" aria-expanded="false" aria-controls="more-controls" title="Click, count-in, and which hands the page and you play.">More ▾</button>
+      <span id="more-controls" class="more-controls">
       <label title="A click on every beat, higher on the first beat of the bar."><input type="checkbox" id="click"> Click</label>
       <label title="One bar of clicks before the music starts."><input type="checkbox" id="count-in"> Count-in</label>
       <label>The page plays
@@ -271,6 +276,11 @@
           <option value="left">the left hand</option>
         </select>
       </label>
+      </span>
+      <span class="size-btns" title="The size of the score and its note names. Use these instead of the Mac's zoom, which can push the controls off the screen.">Size
+        <button class="btn small" id="size-down" type="button" aria-label="Smaller score">−</button>
+        <button class="btn small" id="size-up" type="button" aria-label="Larger score">+</button>
+      </span>
       <span class="spacer"></span>
       <output id="count-mini" aria-hidden="true"></output>
       <output id="count" aria-live="off"></output>

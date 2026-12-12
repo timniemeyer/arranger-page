@@ -118,6 +118,7 @@ hooks.beforePlay = () => { if (coach.wait) stopWait(false); coach.played = []; }
 // One time round has ended (or the piece has): mark what was played in it.
 hooks.roundEnded = (run, at, final) => {
   if (final) run.finished = true;
+  if (run.listen) { coach.played = []; return; }    // Listen: nothing played along is marked or counted
   const out = state.result;
   const endT = at + (barEnd(out, run.to) - run.startQ) * run.spq;
   // Notes struck just before the bar line belong to the next time round's first beat.
@@ -195,6 +196,7 @@ function scaleRound(out, run, result, hands) {
 hooks.stopped = (run) => {
   const mine = coach.played;
   coach.played = [];
+  if (run.listen) return;
   if (run.finished || !mine.length || !player.ctx) return;
   const out = state.result;
   if (out.solo || out.scale) return;      // these are judged a whole time round at once
