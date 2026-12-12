@@ -155,8 +155,9 @@ function soloRound(out, run, played) {
   }
   if (!stats.total) said.push(`Nothing in the right hand yet. Try a rhythm on ${solo.names[solo.home]}.`);
   else {
-    said.push(`Right hand: ${stats.total} note${stats.total === 1 ? "" : "s"}, ` + (stats.outside ? `${stats.outside} outside the safe notes.` : "all of them safe."));
-    if ((out.lead.step === 4 || out.lead.step === 6) && stats.strong) said.push(`A chord note on ${stats.landed} of ${stats.strong} strong beats.`);
+    const of = out.lead.step === 7 ? "outside the chord's scale" : "outside the safe notes";
+    said.push(`Right hand: ${stats.total} note${stats.total === 1 ? "" : "s"}, ` + (stats.outside ? `${stats.outside} ${of}.` : "all of them safe."));
+    if ((out.lead.step === 4 || out.lead.step === 6 || out.lead.step === 7) && stats.strong) said.push(`A chord note on ${stats.landed} of ${stats.strong} strong beats.`);
   }
   const judged = pagePlaysLeft ? { ...solo, split: 0 } : solo;
   if (out.lead.step === 5) {

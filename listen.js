@@ -182,13 +182,16 @@ const Listen = (() => {
     const { startQ, endQ } = range(out, from, to);
     const mine = played.filter((p) => p.pitch >= solo.split && p.q >= startQ - 0.25 && p.q < endQ);
     const stats = { total: mine.length, outside: 0, outsideBars: {}, strong: 0, landed: 0 };
+    const chordAt = (q) => { let found = null; for (const c of solo.chords) { if (c[0] <= q + 1e-6) found = c; else break; } return found; };
+    // Step 7: a note is judged by the scale of the chord sounding when it was struck (a little early counts for
+    // the chord it leads into).
+    const safeAt = (q) => { if (!solo.by_chord) return solo.pcs; const c = chordAt(q + 0.12); return c && c[3] ? c[3] : solo.pcs; };
     for (const p of mine) {
-      if (solo.pcs.includes(p.pitch % 12)) continue;
+      if (safeAt(p.q).includes(p.pitch % 12)) continue;
       stats.outside++;
       const b = Math.min(to, Math.max(from, barAt(out, Math.max(p.q, startQ))));
       stats.outsideBars[b] = (stats.outsideBars[b] || 0) + 1;
     }
-    const chordAt = (q) => { let found = null; for (const c of solo.chords) { if (c[0] <= q + 1e-6) found = c; else break; } return found; };
     for (let b = from; b <= to; b++) {
       const [start, length, beat] = out.bars[b - 1];
       const beats = Math.round(length / beat);

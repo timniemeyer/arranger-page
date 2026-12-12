@@ -128,8 +128,11 @@ function drawKeys() {
   const whites = [];
   for (let p = KEYS.low; p <= KEYS.high; p++) if (!BLACK.includes(p % 12)) whites.push(p);
   const width = 100 / whites.length;
+  // Step 7: the keyboard shows one chord's scale at a time, starting with the first chord of the loop.
+  const first = solo.by_chord ? chordAtQ(solo, loopStart()) : null;
+  const pcs = first ? first[3] : solo.pcs;
   const key = (p, black, left) => {
-    const safe = solo.pcs.includes(p % 12);
+    const safe = pcs.includes(p % 12);
     const k = el("div", { class: "key" + (black ? " black" : "") + (safe ? " safe" : "") + (p % 12 === solo.home ? " home" : ""), "data-pitch": p },
       safe ? el("span", { text: solo.names[p % 12] }) : "");
     k.style.left = left + "%";
@@ -140,7 +143,32 @@ function drawKeys() {
   whites.forEach((p, i) => { if (BLACK.includes((p + 1) % 12) && p + 1 <= KEYS.high) box.append(key(p + 1, true, (i + 1) * width - width * 0.31)); });
   $("solo-say").textContent = [solo.says, solo.guitar, solo.calls ? "" : "Let the page play the left hand (The page plays: the left hand only) until yours runs by itself."].filter(Boolean).join(" ");
   $("solo-turn").textContent = "";
-  ringChord(null);
+  ringed = undefined;
+  ringChord(first);
+}
+
+// The chord sounding at a time (in quarter notes), or null before the first.
+function chordAtQ(solo, q) {
+  let found = null;
+  for (const c of solo.chords) { if (c[0] <= q + 0.02) found = c; else break; }
+  return found;
+}
+function loopStart() {
+  const out = state.result;
+  const b = Math.min(Math.max(1, Number($("from-bar").value) || 1), out.bars.length);
+  return out.bars[b - 1][0];
+}
+
+// Step 7: label the keys of this chord's scale; the rest stay plain.
+function labelScale(solo, pcs) {
+  for (const k of $("keys").children) {
+    const pc = Number(k.dataset.pitch) % 12, safe = pcs.includes(pc);
+    k.classList.toggle("safe", safe);
+    k.classList.toggle("home", pc === solo.home && safe);
+    const had = k.querySelector("span");
+    if (safe && !had) k.append(el("span", { text: solo.names[pc] }));
+    if (!safe && had) had.remove();
+  }
 }
 
 // Ring the notes of the chord that is sounding (step 4 asks for them on the strong beats; at the other steps they are a quiet hint).
@@ -148,6 +176,8 @@ let ringed = null;
 function ringChord(chord) {
   if (chord === ringed) return;
   ringed = chord;
+  const solo = state.result && state.result.solo;
+  if (solo && solo.by_chord && chord && chord[3]) labelScale(solo, chord[3]);
   $("solo-chord").textContent = chord ? chord[1] : "";
   for (const k of $("keys").children) k.classList.toggle("ring", !!chord && chord[2].includes(Number(k.dataset.pitch) % 12));
 }
@@ -177,7 +207,8 @@ hooks.struck = (pitch) => {
   if (!solo || pitch < solo.split) return;
   const k = $("keys").querySelector(`[data-pitch="${pitch}"]`);
   if (!k) return;
-  const cls = solo.pcs.includes(pitch % 12) ? "hit" : "miss";
+  const now = solo.by_chord && ringed ? ringed[3] : solo.pcs;
+  const cls = now.includes(pitch % 12) ? "hit" : "miss";
   k.classList.add(cls);
   setTimeout(() => k.classList.remove(cls), 260);
 };
