@@ -302,3 +302,5 @@ body.compact #message-line { display: none; }
 .move .did.settings { display: none; }
 .move:has(.card-menu[open]) .did.settings { display: block; font-size: 12px; }
 aside section p { margin: 0; }
+.display-button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; }
+.display-button .chev { color: var(--ink-soft); }
