@@ -143,7 +143,7 @@ function soloRound(out, run, played) {
   const opts = { from: run.from, to: run.to, hands, spq: run.spq, freeFrom: pagePlaysLeft ? 0 : solo.split };
   const result = Listen.score(out, opts, played);
   const stats = Listen.soloStats(out, pagePlaysLeft ? { ...solo, split: 0 } : solo, opts, played);
-  for (const b of solo.passing_ok ? [] : Object.keys(stats.outsideBars).map(Number)) {   // from step 8 nothing is "outside"
+  for (const b of solo.passing_ok || solo.no_marks ? [] : Object.keys(stats.outsideBars).map(Number)) {   // from step 8 nothing is "outside"
     result.bars[b].marks.push("outside");
     if (!result.marked.includes(b)) result.marked.push(b);
   }
@@ -155,10 +155,10 @@ function soloRound(out, run, played) {
   }
   if (!stats.total) said.push(`Nothing in the right hand yet. Try a rhythm on ${solo.names[solo.home]}.`);
   else {
-    const of = out.lead.step === 7 ? "outside the chord's scale" : "outside the safe notes";
+    const of = out.lead.step === 7 ? "outside the chord's scale" : out.lead.step === 9 ? "outside the triad pair" : "outside the safe notes";
     if (solo.passing_ok) said.push(`Right hand: ${stats.total} note${stats.total === 1 ? "" : "s"}` + (stats.passing ? `, ${stats.passing} passing note${stats.passing === 1 ? "" : "s"}: ${stats.resolved} moved on to a chord note.` : ", all of them in the chord's scale."));
     else said.push(`Right hand: ${stats.total} note${stats.total === 1 ? "" : "s"}, ` + (stats.outside ? `${stats.outside} ${of}.` : "all of them safe."));
-    if ([4, 6, 7, 8].includes(out.lead.step) && stats.strong) said.push(`A chord note on ${stats.landed} of ${stats.strong} strong beats.`);
+    if ([4, 6, 7, 8, 9].includes(out.lead.step) && stats.strong) said.push(`A chord note on ${stats.landed} of ${stats.strong} strong beats.`);
   }
   const judged = pagePlaysLeft ? { ...solo, split: 0 } : solo;
   if (out.lead.step === 5) {
@@ -169,7 +169,7 @@ function soloRound(out, run, played) {
       else if (!t.decorations) said.push("That was the tune as written: now dress it up.");
     }
   }
-  if (out.lead.step === 6 || out.lead.step === 8) {
+  if ([6, 8, 9].includes(out.lead.step)) {
     const t = Listen.tradeStats(out, judged, opts, played);
     if (t.calls) {
       said.push(`You answered ${t.answered} of ${t.calls} call${t.calls === 1 ? "" : "s"}.`);

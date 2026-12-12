@@ -75,7 +75,7 @@ async function enterPart(i) {
     s.loopBars = s.loopBars || loopRange(state.result);
     setBars(s.loopBars.from, s.loopBars.to, true);
     const step = Number($("solo-step").value);
-    if (step === 6 || step === 8) {
+    if ([6, 8, 9].includes(step)) {
       await run();               // the calls start at the loop's first bar
       setHear("both");           // the page plays the calls and the left hand
       say = `Trade phrases over bars ${s.loopBars.from} to ${s.loopBars.to}: the page calls for two bars, you answer for two.`;
