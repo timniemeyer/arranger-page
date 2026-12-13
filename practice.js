@@ -78,6 +78,12 @@ async function connectKeyboard(asked) {
 function onMidi(e) {
   const [status, pitch, loud] = e.data;
   if ((status & 0xf0) === 0x90 && loud > 0) struck(pitch, loud, e.timeStamp || performance.now());
+  else if ((status & 0xf0) === 0x80 || ((status & 0xf0) === 0x90 && loud === 0)) released(pitch, e.timeStamp || performance.now());
+}
+
+// A key came up: only Play a line in needs to know (for how long each note was held).
+function released(pitch, ms, at) {
+  if (typeof PlayIn !== "undefined" && PlayIn.recording && player.ctx) PlayIn.up(pitch, at ?? heardAt(ms));
 }
 
 // The sound engine can only be started from a click, so every button here wakes it.
@@ -104,6 +110,7 @@ function struck(pitch, loud, ms, at) {
     try { strike(pitch, player.ctx.currentTime, 0.6, 0.06 + 0.2 * (loud / 127)); } catch (e) { /* silent, then */ }
   }
   if (hooks.struck) hooks.struck(pitch);
+  if (typeof PlayIn !== "undefined" && PlayIn.recording) { if (player.run && player.ctx) PlayIn.down(pitch, at ?? heardAt(ms)); return; }
   if (coach.wait) { waitPress(pitch); return; }
   if (player.run && player.ctx) coach.played.push({ t: at ?? heardAt(ms), pitch, loud });
 }
@@ -118,6 +125,7 @@ hooks.beforePlay = () => { if (coach.wait) stopWait(false); coach.played = []; }
 // One time round has ended (or the piece has): mark what was played in it.
 hooks.roundEnded = (run, at, final) => {
   if (final) run.finished = true;
+  if (run.recording) { coach.played = []; if (final) PlayIn.done(run); return; }   // Play a line in: kept, not marked
   if (run.listen) { coach.played = []; return; }    // Listen: nothing played along is marked or counted
   const out = state.result;
   const endT = at + (barEnd(out, run.to) - run.startQ) * run.spq;
@@ -203,6 +211,7 @@ function scaleRound(out, run, result, hands) {
 hooks.stopped = (run) => {
   const mine = coach.played;
   coach.played = [];
+  if (run.recording) { PlayIn.done(run); return; }
   if (run.listen) return;
   if (run.finished || !mine.length || !player.ctx) return;
   const out = state.result;

@@ -464,6 +464,7 @@ async function run() {
   if (!out.empty && shownHand() !== "both") { try { out.musicxml = sheetText(false); } catch (e) { /* both hands, then */ } }
   drawMoves();
   drawReach();
+  if (typeof PlayIn !== "undefined") PlayIn.fill();
   await drawScore();
   const n = out.labels.length;
   status(out.error ? `Stopped at move ${out.error.index + 1}. The score shows the ${n} before it.` : n ? `${n} move${n === 1 ? "" : "s"} applied.` : "Ready.", out.error ? "bad" : "");
@@ -502,6 +503,8 @@ function describe(move) {
     else if (f.type === "long") parts.push(`${[].concat(v).length} lines`);
     else if (f.type === "words") parts.push("in " + [].concat(v).join(", "));
     else if (f.type === "text" && move.move === "by_hand") parts.push(String(v));
+    else if (move.move === "played_line" && f.name === "line") parts.push(String(v));
+    else if (move.move === "played_line" && f.name === "notes") parts.push(`${String(v).split(/\s+/).filter(Boolean).length} notes`);
   }
   return parts.join(" · ");
 }
@@ -574,8 +577,11 @@ function openForm(name, index) {
     if (f.type === "line" || f.type === "lines") {
       input = el("select", { id, multiple: f.type === "lines" });
       const chosen = [].concat(value === undefined ? [] : value);
-      for (const line of state.info.lines) {
-        const o = el("option", { value: line.name, text: `${line.name}  (${line.notes} notes, ${line.low}–${line.high})` });
+      // The lines in the file, and any played in (they come first in the recipe).
+      const fromFile = new Map(state.info.lines.map((l) => [l.name, l]));
+      const every = [...state.info.lines, ...((state.result && state.result.lines) || []).filter((l) => !fromFile.has(l.name))];
+      for (const line of every) {
+        const o = el("option", { value: line.name, text: line.low ? `${line.name}  (${line.notes} notes, ${line.low}–${line.high})` : `${line.name}  (${line.notes} notes, played in)` });
         o.selected = chosen.includes(line.name);
         input.append(o);
       }

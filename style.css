@@ -329,3 +329,8 @@ aside section p { margin: 0; }
   .more-controls { display: none; }
   .more-controls.open { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; flex-basis: 100%; }
 }
+
+/* Play a line in */
+#playin-name { font-size: 16px; min-width: 0; flex: 1 1 10em; }
+#playin-name[hidden] { display: none; }
+#playin-say { display: block; margin-top: 6px; }

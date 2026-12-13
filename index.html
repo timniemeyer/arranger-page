@@ -224,6 +224,24 @@
       <p class="empty" id="reach"></p>
     </section>
 
+    <section id="playin-section" data-modes="arrange">
+      <h2>Play a line in</h2>
+      <p class="empty">Play a line on your keyboard (a harmony part, say) over the bars chosen in the player below. The page counts you in and plays along; what you play is put on the beat and kept as a line of the song. Play bars again to replace them.</p>
+      <div class="row">
+        <label>Line <select id="playin-line"><option value="">a new line…</option></select></label>
+        <input type="text" id="playin-name" aria-label="Name of the new line" value="My line 1" spellcheck="false">
+      </div>
+      <div class="row">
+        <label title="What you play is moved to the nearest of these.">Put on the nearest <select id="playin-grid">
+          <option value="0.5">eighth note</option><option value="0.25">sixteenth note</option><option value="0.3333333">eighth-note triplet</option><option value="1">quarter note</option></select></label>
+      </div>
+      <div class="row">
+        <button class="btn" id="playin-go" type="button">Record</button>
+        <button class="btn small" id="playin-back" type="button" hidden>Play it back</button>
+      </div>
+      <output id="playin-say" class="empty" aria-live="polite"></output>
+    </section>
+
     <section id="style-section" data-modes="arrange">
       <h2>Try it in a style</h2>
       <div class="row">
@@ -314,6 +332,7 @@
 <script src="listen.js"></script>
 <script src="app.js"></script>
 <script src="practice.js"></script>
+<script src="playin.js"></script>
 <script src="lead.js"></script>
 <script src="session.js"></script>
 <script src="layout.js"></script>
