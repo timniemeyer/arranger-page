@@ -17,7 +17,8 @@ function leadRemember() {
   try {
     const all = leadKept();
     all[state.filename] = { view: $("view").value, melody: $("lead-melody").value, hook: $("lead-hook").value, pattern: $("lead-pattern").value,
-                            written: $("lead-written").checked, step: $("solo-step").value };
+                            written: $("lead-written").checked, step: $("solo-step").value,
+                            right: $("sing-right").value, key: $("sing-key").value, guide: $("sing-guide").checked, songbook: $("sing-songbook").checked };
     localStorage.setItem("arranger.lead", JSON.stringify(all));
   } catch (e) { /* no storage here */ }
 }
@@ -51,8 +52,12 @@ hooks.info = () => {
   fillSelect("lead-hook", [["", "nothing"], ...lines], "hook" in kept ? kept.hook : c.hook);
   fillSelect("lead-pattern", c.patterns, kept.pattern || "roots");
   fillSelect("solo-step", c.steps.map(([n, words]) => [n, `${n}. ${words}`]), kept.step || 1);
+  fillSelect("sing-right", c.right_patterns || [["held", "a chord held at each chord name"]], kept.right || "held");
+  $("sing-key").value = kept.key || "0";
+  $("sing-guide").checked = !!kept.guide;
+  $("sing-songbook").checked = !!kept.songbook;
   $("lead-written").checked = "written" in kept ? !!kept.written : true;
-  $("view").value = ["lead", "solo", "scale"].includes(kept.view) ? kept.view : "full";
+  $("view").value = ["lead", "sing", "solo", "scale"].includes(kept.view) ? kept.view : "full";
   leadShowChoices();
 };
 
@@ -72,6 +77,14 @@ hooks.lead = () => {
              subtitle: "Solo loop. Left hand: " + words + (step === 5 ? ". Right hand: the tune, to decorate" : CALL_STEPS.includes(step) ? ". Right hand: the page's calls" : "") };
   }
   if (!$("lead-melody").value) return null;
+  if (view === "sing") {
+    const right = $("sing-right").value || "held";
+    const rwords = ((c.right_patterns || []).find(([k]) => k === right) || [, right])[1];
+    const key = Number($("sing-key").value) || 0;
+    return { kind: "sing", melody: $("lead-melody").value, right, pattern, bass: c.bass, key, songbook: $("sing-songbook").checked,
+             subtitle: "Sing and play. " + ($("sing-songbook").checked ? "Chord names and words only" : "Right hand: " + rwords + ". Left hand: " + words)
+                       + (key ? `. Key: ${key > 0 ? "up" : "down"} ${Math.abs(key)}` : "") };
+  }
   return {
     kind: "lead", melody: $("lead-melody").value, hook: $("lead-hook").value, pattern, bass: c.bass, written: $("lead-written").checked,
     subtitle: "Lead sheet. Left hand: " + words,
@@ -95,7 +108,8 @@ hooks.leadSaid = (text) => { $("lead-say").textContent = text || ""; };
 // The steps at which the page plays calls and Tim answers.
 const CALL_STEPS = [6, 8, 9, 10, 11];
 
-for (const id of ["view", "lead-melody", "lead-hook", "lead-pattern", "lead-written", "solo-step", "solo-distance"]) {
+$("sing-guide").addEventListener("change", leadRemember);     // the guide is played, not drawn: nothing to work out again
+for (const id of ["view", "lead-melody", "lead-hook", "lead-pattern", "lead-written", "solo-step", "solo-distance", "sing-right", "sing-key", "sing-songbook"]) {
   $(id).addEventListener("change", () => {
     leadShowChoices();
     leadRemember();

@@ -9,10 +9,11 @@
 // mode too. Loaded last: uses app.js, lead.js and session.js.
 "use strict";
 
-const LAYOUT_MODES = { practice: ["full", "lead"], improvise: ["solo", "scale"], arrange: ["full"] };
+const LAYOUT_MODES = { practice: ["full", "lead", "sing"], improvise: ["solo", "scale"], arrange: ["full"] };
 const VIEW_WORDS = {
   full: ["Full score", "Your arrangement, both hands"],
   lead: ["Lead sheet", "The tune, the chord names and a left-hand pattern"],
+  sing: ["Sing and play", "Sing the tune; both hands accompany"],
   solo: ["Solo loop", "Improvise while the left hand comps"],
   scale: ["Scale", "Warm up on the scale of the song's key"],
 };

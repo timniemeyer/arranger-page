@@ -342,7 +342,8 @@ hooks.marks = drawListenMarks;
 // Null when it cannot be found (a swung note, a view that hides that hand): the bar's mark still stands.
 function noteHeadBox(bar, offset, pitch) {
   try {
-    const staves = state.osmd.GraphicSheet.MeasureList[bar - 1];
+    let staves = state.osmd.GraphicSheet.MeasureList[bar - 1];
+    if (state.result && state.result.guide) staves = staves.slice(1);     // Sing and play: the top staff is the tune to sing, not played
     for (const staff of staves) for (const entry of staff.staffEntries) {
       if (Math.abs(entry.relInMeasureTimestamp.RealValue * 4 - offset) > 0.02) continue;
       for (const voice of entry.graphicalVoiceEntries) {

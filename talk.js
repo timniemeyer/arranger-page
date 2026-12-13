@@ -222,6 +222,14 @@ const Talk = {
     }
     if (/^(?:the )?lead sheet$/.test(c)) return () => T.view("lead", "practice", "the lead sheet");
     if (/^(?:the )?full score$/.test(c)) return () => T.view("full", null, "the full score");
+    if (/^sing(?: and play)?$|^let me sing$/.test(c)) return () => T.view("sing", "practice", "sing and play");
+    if (/^(?:the )?songbook$|^(?:just )?(?:the )?(?:chords|chord names) and words(?: only)?$/.test(c)) return () => { T.check("sing-songbook", true); return T.view("sing", "practice", "chord names and words only"); };
+    if (/^(?:play the tune|guide on|with the tune)$/.test(c)) return () => T.check("sing-guide", true, "the tune played quietly");
+    if (/^(?:no tune|guide off|without the tune)$/.test(c)) return () => T.check("sing-guide", false, "no guide tune");
+    if ((m = c.match(/^(?:key |move it |take it )?(up|down|lower|higher)(?: (\d+))?(?: (?:half )?steps?)?$/)) && $("view").value === "sing") {
+      const n = (m[1] === "up" || m[1] === "higher" ? 1 : -1) * (+(m[2] || 1));
+      return () => { T.select("sing-key", String(Math.max(-6, Math.min(6, (Number($("sing-key").value) || 0) + n)))); return `key ${$("sing-key").value > 0 ? "up " + $("sing-key").value : $("sing-key").value < 0 ? "down " + -$("sing-key").value : "as written"}`; };
+    }
     if (/^(?:the )?scale$|^warm up$/.test(c)) return () => T.view("scale", "improvise", "the scale");
     if (/^(?:the )?solo loop$|^(?:let me )?(?:improvi[sz]e|solo|jam)(?: over (?:it|this))?$/.test(c)) return () => T.view("solo", "improvise", "the solo loop");
     const steps = { "trading phrases": 6, "trading": 6, "bebop": 8, "triad pairs": 9, "side slipping": 10, "going outside": 11, "chord by chord": 7, "pentatonic": 3, "chord tones": 4, "chord notes": 4, "decorate the tune": 5, "three notes": 2, "one note": 1 };

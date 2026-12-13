@@ -891,7 +891,10 @@ function play(how = {}) {
   }
 
   // Each time round is a "pass": when it starts, and how far its notes and clicks have been handed to the sound engine.
-  const passes = [{ at: player.ctx.currentTime + lead, note: firstNote, beat: 0, q0: startQ, from, beats }];
+  // Sing and play: the tune played quietly as a guide, if asked for. It is not listened for.
+  const guide = out.guide && $("view").value === "sing" && $("sing-guide").checked ? out.guide : null;
+  const guideAt = (q) => (guide ? Math.max(0, guide.findIndex((n) => n[0] >= q - 1e-6)) : 0);
+  const passes = [{ at: player.ctx.currentTime + lead, note: firstNote, beat: 0, q0: startQ, from, beats, g: guideAt(startQ) }];
   let showing = null;
   let cursor = null;
   try { cursor = state.osmd && state.osmd.cursor; if (cursor) { cursor.reset(); cursor.show(); } } catch (e) { cursor = null; }
@@ -917,13 +920,19 @@ function play(how = {}) {
         const loud = hear !== "both" ? 0.22 : voice === "right.1" ? 0.22 : 0.18;
         strike(pitch, Math.max(when, now), (ends - start) * spq * (staccato ? 0.5 : 1), loud);
       }
+      while (guide && pass.g < guide.length && guide[pass.g][0] < Math.min(horizon, endQ)) {
+        const [start, dur, pitch] = guide[pass.g++];
+        if (start < pass.q0 - 1e-6) continue;
+        const when = pass.at + (start - pass.q0) * spq;
+        strike(pitch, Math.max(when, now), (Math.min(start + dur, endQ) - start) * spq, 0.09);
+      }
       while (click && pass.beat < pass.beats.length && pass.beats[pass.beat][0] < horizon) {
         const [q, first, bar] = pass.beats[pass.beat++];
         const at = pass.at + (q - pass.q0) * spq;
         clickAt(Math.max(at, now), first);
         for (const e of eighthsIn(out.bars[bar - 1][2])) clickAt(Math.max(at + e * spq, now), false, true);
       }
-      if (loop && horizon >= endQ) passes.push({ at: pass.at + (endQ - pass.q0) * spq, note: loopNote, beat: 0, q0: loopQ, from: range.from, beats: loopBeats || beats });
+      if (loop && horizon >= endQ) passes.push({ at: pass.at + (endQ - pass.q0) * spq, note: loopNote, beat: 0, q0: loopQ, from: range.from, beats: loopBeats || beats, g: guideAt(loopQ) });
       else break;
     }
     // Where the music is now: the latest time round that has begun.

@@ -167,11 +167,13 @@
       <select id="view" hidden aria-label="What the score shows" title="The full score is the arrangement the recipe makes. The lead sheet is the tune, the chord names and a left-hand pattern: what you build your own arrangement from. The solo loop is the left-hand pattern with the right hand free to improvise. The scale is the scale of this song's key, to warm up on.">
         <option value="full">the full score</option>
         <option value="lead">the lead sheet</option>
+        <option value="sing">sing and play</option>
         <option value="solo">the solo loop</option>
         <option value="scale">the scale</option>
       </select>
       <div id="lead-opts" hidden>
-        <label class="for-lead" title="The line of the song that carries the tune.">Tune <select id="lead-melody"></select></label>
+        <label class="for-lead for-sing" title="The line of the song that carries the tune.">Tune <select id="lead-melody"></select></label>
+        <label class="for-sing" title="What the right hand plays while you sing. Easiest first.">Right hand <select id="sing-right"></select></label>
         <label class="for-lead" title="Shown in the right hand wherever the tune rests for two beats or more: the riff everyone knows.">Hook, where the tune rests <select id="lead-hook"></select></label>
         <label class="for-solo" title="What the right hand may play. Stay on a step until it is easy, then take the next.">Right hand <select id="solo-step"></select></label>
         <label class="for-solo" data-steps="11" title="How far the orange notes are from home.">Distance <select id="solo-distance">
@@ -179,7 +181,13 @@
         <label class="for-solo" data-steps="10,11" title="How long you may stay outside before coming back. Worked out from the song: longer over a long chord.">How long outside <select id="solo-outside-time">
           <option value="auto">as the song allows</option><option value="beat">a beat</option><option value="2beats">two beats</option>
           <option value="bar">a bar</option><option value="2bars">two bars</option><option value="chord">until the chord changes</option></select></label>
-        <label class="for-lead for-solo" title="A left-hand pattern written under this song's chord names. Easiest first.">Left hand <select id="lead-pattern"></select></label>
+        <label class="for-lead for-solo for-sing" title="A left-hand pattern written under this song's chord names. Easiest first.">Left hand <select id="lead-pattern"></select></label>
+        <label class="for-sing" title="Move the whole song up or down to suit your voice: the tune, the chords and both hands.">Key <select id="sing-key">
+          <option value="-6">down 6</option><option value="-5">down 5</option><option value="-4">down 4</option><option value="-3">down 3</option><option value="-2">down 2</option><option value="-1">down 1</option>
+          <option value="0" selected>as written</option>
+          <option value="1">up 1</option><option value="2">up 2</option><option value="3">up 3</option><option value="4">up 4</option><option value="5">up 5</option><option value="6">up 6</option></select></label>
+        <label class="for-sing" title="The page plays the tune quietly while you sing, as a guide. Untick it once you know the tune."><input type="checkbox" id="sing-guide"> Play the tune quietly</label>
+        <label class="for-sing" title="Only the chord names and the words, like a guitar songbook. The page still listens to both hands."><input type="checkbox" id="sing-songbook"> Chord names and words only</label>
         <label class="for-lead" title="Untick it to play the pattern from memory: only the bass notes are written, and the page still listens for the pattern."><input type="checkbox" id="lead-written" checked> Write the left hand out</label>
       </div>
       <output id="lead-say" aria-live="polite"></output>
