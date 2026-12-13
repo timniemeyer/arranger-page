@@ -13,6 +13,8 @@ const state = {
   result: null,                 // what the last run returned
   osmd: null,
   editing: null,                // {index} when a move is being edited, {name} when one is being added
+  guess: null,                  // the page's guess at the open song's sections: {file, named, marks, parts, said}
+  notNow: {},                   // songs whose guess at the sections Tim put off
   downloads: null,              // the hosting page's save service, if there is one
   fingerings: false,            // whether finger numbers are written on the score
   noteNames: false,             // whether each note head carries its letter name
@@ -464,6 +466,7 @@ async function run() {
   if (!out.empty && shownHand() !== "both") { try { out.musicxml = sheetText(false); } catch (e) { /* both hands, then */ } }
   drawMoves();
   drawReach();
+  offerSections();
   if (typeof PlayIn !== "undefined") PlayIn.fill();
   await drawScore();
   const n = out.labels.length;
@@ -537,6 +540,39 @@ function drawMoves() {
   $("no-moves").hidden = state.moves.length > 0;
 }
 
+// ---------------------------------------------------------------- the page's guess at the sections
+
+function guessSections() {
+  // Worked out once for each song opened (it looks at the Original only); whether a card names them is checked each time.
+  const file = state.filename || (state.info && state.info.title) || "";
+  if (!state.guess || state.guess.file !== file) {
+    try { state.guess = { file, ...JSON.parse(state.web.guess_sections("[]")) }; }
+    catch (e) { state.guess = { file, named: true, marks: [], parts: [], said: "" }; }
+  }
+  return state.guess;
+}
+
+function sectionsAt() {
+  // After the lines played in, before every other card: the guess counts the Original's bars.
+  let at = 0;
+  while (at < state.moves.length && state.moves[at].move === "played_line") at++;
+  return at;
+}
+
+function offerSections() {
+  const box = $("form-offer");
+  if (!box) return;
+  const g = state.info ? guessSections() : null;
+  const named = !g || g.named || (state.info.sections || []).length || state.moves.some((m) => m.move === "sections");
+  if (named || !g.parts.length || state.notNow[g.file]) { box.hidden = true; return; }
+  box.replaceChildren(
+    el("p", {}, el("b", { text: "This song doesn't name its parts. " }), document.createTextNode("The page's guess: " + g.said + ".")),
+    el("div", { class: "row" },
+      el("button", { class: "btn small", type: "button", text: "Check and add", onclick: () => openForm("sections", null) }),
+      el("button", { class: "btn small quiet", type: "button", text: "Not now", onclick: () => { state.notNow[g.file] = true; box.hidden = true; } })));
+  box.hidden = false;
+}
+
 function swap(i, j) {
   const moves = state.moves.slice();
   [moves[i], moves[j]] = [moves[j], moves[i]];
@@ -561,10 +597,17 @@ function buildAddButtons() {
 
 function openForm(name, index) {
   const form = state.forms.forms[name];
-  const current = index === null ? {} : state.moves[index];
+  const guess = name === "sections" && index === null ? guessSections() : null;
+  const current = index === null ? (guess && guess.marks.length ? { marks: guess.marks } : {}) : state.moves[index];
   state.editing = { name, index };
   $("dialog-title").textContent = form.title;
   $("dialog-says").textContent = form.says;
+  if (guess && guess.marks.length) {
+    // The page's guess fills the card; the reasons are shown so a wrong guess is easy to spot and fix.
+    $("dialog-says").textContent = "This is the page's guess. Check it against the music, change any name or bar, then Add.";
+    $("dialog-says").append(el("ul", { class: "guess-why" }, ...guess.parts.map((p) =>
+      el("li", {}, el("b", { text: `${p.name}, bars ${p.first}–${p.last}: ` }), document.createTextNode(p.why.join("; ") + ".")))));
+  }
   $("dialog-ok").textContent = index === null ? "Add" : "Apply";
   const holder = $("dialog-fields");
   holder.replaceChildren();
@@ -1056,7 +1099,8 @@ $("move-form").addEventListener("submit", (e) => {
   const moves = state.moves.slice();
   // "seen" is the corrections card's note to itself (the finger numbers in the file last brought in); it has no field, so carry it over.
   if (index !== null && moves[index].seen && move.move === "by_hand") move.seen = moves[index].seen;
-  if (index === null) moves.push(move); else moves[index] = move;
+  if (index === null && move.move === "sections" && state.guess && !state.guess.named) moves.splice(sectionsAt(), 0, move);
+  else if (index === null) moves.push(move); else moves[index] = move;
   setMoves(moves);
 });
 

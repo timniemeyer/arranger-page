@@ -70,6 +70,10 @@ select, textarea, input[type="text"], input[type="number"] { border: 1px solid v
 .move { border: 1px solid var(--rule); border-left: 4px solid var(--accent); border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; background: var(--panel); }
 .move .head { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; }
 .move .head::before { counter-increment: move; content: counter(move); font: 12px var(--font-num); color: var(--ink-soft); min-width: 1.2em; }
+.form-offer { border: 1px dashed var(--accent); border-radius: 6px; padding: 8px 10px; margin: 0 0 8px; background: var(--panel); }
+.form-offer p { margin: 0 0 6px; }
+.guess-why { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
+.guess-why li { margin: 2px 0; }
 .move .name { font-weight: 600; flex: 1; white-space: nowrap; }
 .move .did { font-size: 13px; color: var(--ink-soft); }
 .move.failed { border-left-color: var(--warn); background: var(--warn-wash); }
