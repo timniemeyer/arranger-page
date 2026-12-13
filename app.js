@@ -1514,7 +1514,7 @@ async function ask() {
   $("ask-go").textContent = "Stop";
   state.asking = new AbortController();
   try {
-    let prompt = state.web.ask_brief(moves);
+    let prompt = state.web.ask_brief(moves, $("view").value);
     if (earlier.length) {
       prompt += "\n\n# Earlier in this conversation (the recipe above already has whatever Tim kept)\n" +
         earlier.map((t) => `Tim: ${t.you}\nYou: ${t.claude}${t.note ? "\n(" + t.note + ")" : ""}`).join("\n");
