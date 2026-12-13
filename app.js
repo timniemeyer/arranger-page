@@ -1456,6 +1456,22 @@ function askTools(moves) {
         delete tried.moves;
         return JSON.stringify(tried);
       }) },
+    ...(typeof Talk !== "undefined" ? [{ name: "set_up_practice",
+      description: "Set up the page for playing, practising or improvising, at once: what to show, which bars, loop, speed, hands, click and so on. Give only what Tim asked for. It does not change the arrangement.",
+      inputSchema: { type: "object", properties: {
+        mode: { type: "string", enum: ["practice", "improvise", "arrange"] },
+        show: { type: "string", enum: ["full", "lead", "solo", "scale"], description: "full score, lead sheet, solo loop (improvising), or the scale" },
+        first_bar: { type: "integer" }, last_bar: { type: "integer", description: "leave out to play to the end" },
+        section: { type: "string", description: "a section name from the brief, instead of bars" },
+        loop: { type: "boolean" }, speed: { type: "integer", description: "percent, 25 to 110" },
+        click: { type: "boolean" }, count_in: { type: "boolean" },
+        page_plays: { type: "string", enum: ["both", "right", "left", "none"] },
+        tim_plays: { type: "string", enum: ["both", "right", "left"] },
+        solo_step: { type: "integer", description: "1 to 11" },
+        left_hand: { type: "string", enum: ["roots", "root_fifth", "root_fifth_octave", "shells", "rootless", "broken", "octaves"] },
+        start: { type: "string", enum: ["play", "listen", "wait"], description: "start once you have answered: play along, the page plays it for Tim to hear, or wait for Tim's notes" },
+      } },
+      execute: safely((i) => Talk.setUp(i)) }] : []),
   ];
 }
 
@@ -1528,6 +1544,7 @@ async function ask() {
   state.asking = null;
   $("ask-go").textContent = "Ask";
   drawTalk();
+  return turn;
 }
 
 $("ask-go").addEventListener("click", ask);

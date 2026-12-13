@@ -77,6 +77,7 @@ async function connectKeyboard(asked) {
 
 function onMidi(e) {
   const [status, pitch, loud] = e.data;
+  if (hooks.midiFirst && hooks.midiFirst(status, pitch, loud)) return;      // the key or pedal that starts Talk
   if ((status & 0xf0) === 0x90 && loud > 0) struck(pitch, loud, e.timeStamp || performance.now());
   else if ((status & 0xf0) === 0x80 || ((status & 0xf0) === 0x90 && loud === 0)) released(pitch, e.timeStamp || performance.now());
 }

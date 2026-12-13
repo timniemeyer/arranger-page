@@ -122,6 +122,14 @@
       <section>
         <h2>Your keyboard</h2>
         <label class="line" title="Play the notes you strike through this computer. Untick it if your keyboard makes its own sound."><input type="checkbox" id="sound-me" checked> Sound my notes through the computer</label>
+        <label class="line" title="Start Talk without taking your hands off the keys. The key or pedal is not counted as a note.">Start Talk with
+          <select id="talk-trigger">
+            <option value="button">the Talk button only</option>
+            <option value="key">the lowest key (A)</option>
+            <option value="pedal">the sustain pedal</option>
+            <option value="both">the lowest key or the pedal</option>
+          </select>
+        </label>
       </section>
     </div>
   </div>
@@ -276,6 +284,7 @@
       <button class="btn" id="pause" type="button" hidden title="Stop where you are. Play (or Space) goes on from the start of that bar.">Pause</button>
       <button class="btn small quiet" id="start-over" type="button" hidden title="Forget where it paused: Play starts from the first bar chosen again.">Start over</button>
       <button class="btn" id="listen" type="button" disabled title="Hear these bars played by the page, both hands. Nothing you play while listening is marked or counted.">Listen</button>
+      <button class="btn" id="talk-go" type="button" title="Say what you want: &quot;loop the chorus at 70 percent&quot;, &quot;left hand only&quot;, &quot;drill bar 9&quot;, &quot;improvise, step 3&quot;. Chrome sends what you say to Google to turn it into words.">Talk</button>
       <button class="btn" id="wait" type="button" disabled title="No clock: the place in the score moves on only when you play the right notes. It uses the bars chosen here.">Wait for me</button>
       <span class="divider" aria-hidden="true"></span>
       <label title="Or click a bar in the score.">Bars <input type="number" id="from-bar" min="1" value="1" aria-label="From bar"></label>
@@ -337,5 +346,6 @@
 <script src="lead.js"></script>
 <script src="session.js"></script>
 <script src="layout.js"></script>
+<script src="talk.js"></script>
 </body>
 </html>
