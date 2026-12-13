@@ -18,7 +18,7 @@ function leadRemember() {
     const all = leadKept();
     all[state.filename] = { view: $("view").value, melody: $("lead-melody").value, hook: $("lead-hook").value, pattern: $("lead-pattern").value,
                             written: $("lead-written").checked, step: $("solo-step").value,
-                            right: $("sing-right").value, key: $("sing-key").value, guide: $("sing-guide").checked, songbook: $("sing-songbook").checked };
+                            right: $("sing-right").value, key: $("sing-key").value, mine: $("sing-mine").checked, mineBars: $("sing-mine-bars").value, guide: $("sing-guide").checked, songbook: $("sing-songbook").checked };
     localStorage.setItem("arranger.lead", JSON.stringify(all));
   } catch (e) { /* no storage here */ }
 }
@@ -56,6 +56,8 @@ hooks.info = () => {
   $("sing-key").value = kept.key || "0";
   $("sing-guide").checked = !!kept.guide;
   $("sing-songbook").checked = !!kept.songbook;
+  $("sing-mine").checked = "mine" in kept ? !!kept.mine : true;
+  $("sing-mine-bars").value = kept.mineBars || "";
   $("lead-written").checked = "written" in kept ? !!kept.written : true;
   $("view").value = ["lead", "sing", "solo", "scale"].includes(kept.view) ? kept.view : "full";
   leadShowChoices();
@@ -82,6 +84,7 @@ hooks.lead = () => {
     const rwords = ((c.right_patterns || []).find(([k]) => k === right) || [, right])[1];
     const key = Number($("sing-key").value) || 0;
     return { kind: "sing", melody: $("lead-melody").value, right, pattern, bass: c.bass, key, songbook: $("sing-songbook").checked,
+             mine: $("sing-mine").checked, mine_bars: $("sing-mine-bars").value,
              subtitle: "Sing and play. " + ($("sing-songbook").checked ? "Chord names and words only" : "Right hand: " + rwords + ". Left hand: " + words)
                        + (key ? `. Key: ${key > 0 ? "up" : "down"} ${Math.abs(key)}` : "") };
   }
@@ -109,7 +112,7 @@ hooks.leadSaid = (text) => { $("lead-say").textContent = text || ""; };
 const CALL_STEPS = [6, 8, 9, 10, 11];
 
 $("sing-guide").addEventListener("change", leadRemember);     // the guide is played, not drawn: nothing to work out again
-for (const id of ["view", "lead-melody", "lead-hook", "lead-pattern", "lead-written", "solo-step", "solo-distance", "sing-right", "sing-key", "sing-songbook"]) {
+for (const id of ["view", "lead-melody", "lead-hook", "lead-pattern", "lead-written", "solo-step", "solo-distance", "sing-right", "sing-key", "sing-songbook", "sing-mine", "sing-mine-bars"]) {
   $(id).addEventListener("change", () => {
     leadShowChoices();
     leadRemember();
