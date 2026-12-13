@@ -8,6 +8,8 @@
 
 const Talk = {
   rec: null,            // the speech recogniser while it is listening
+  holding: false,       // the button, key or pedal is held down
+  micOk: false,         // the microphone has been allowed once on this page
   trigger: "button",    // what else starts listening: "button", "key", "pedal" or "both"
   LOW_KEY: 21,          // the lowest A on an 88-key keyboard
   told: false,          // whether Tim has been told where the sound goes
@@ -17,62 +19,120 @@ const Talk = {
 
   // ---------------------------------------------------------------- hearing him
 
-  start() {
-    if (this.rec) { this.rec.stop(); return; }
-    if (!this.available()) { this.say("This browser can't turn speech into words. Use Chrome."); return; }
+  // Press and hold (the button, the lowest key or the pedal): listens while held. A quick click: listens until
+  // Tim has said something and paused, or 12 seconds, or another click.
+  async start(hold = false) {
+    if (this.rec) { this.finish(); return; }
+    if (!this.available()) { this.say("This browser can't turn speech into words. Use Google Chrome.", "bad"); return; }
     if (typeof player !== "undefined" && player.timer) pause();     // the microphone would hear the music
+    this.holding = hold;
+    this.startedAt = performance.now();
+    this.heard = "";
+    this.final = "";
+    this.error = "";
+    this.show(true);
+    // Ask for the microphone first: Chrome's speech service often stops at once, without a word, when it may not use it.
+    if (!this.micOk) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach((t) => t.stop());
+        this.micOk = true;
+      } catch (e) {
+        this.show(false);
+        const why = e && e.name === "NotFoundError" ? "No microphone was found."
+          : e && e.name === "NotAllowedError" ? "The microphone is blocked. In Chrome: click the icon at the left of the address, set Microphone to Allow, and reload. On the Mac: System Settings → Privacy & Security → Microphone → turn on Google Chrome."
+          : "The microphone could not be opened" + (e && e.name ? ` (${e.name}).` : ".");
+        this.say(why, "bad");
+        return;
+      }
+      if (hold && !this.holding) { this.show(false); this.say("Ready: hold Talk (or click it) and speak."); return; }   // let go while Chrome asked
+    }
     const R = window.SpeechRecognition || window.webkitSpeechRecognition;
     const rec = new R();
     rec.lang = "en-US";
     rec.interimResults = true;
-    rec.continuous = false;
+    rec.continuous = true;          // keeps listening through a short pause; the page decides when to stop
     rec.maxAlternatives = 1;
     this.rec = rec;
-    $("talk-go").classList.add("on");
-    $("talk-go").textContent = "Listening…";
-    this.say(this.told ? "Listening…" : "Listening… (Chrome sends what you say to Google to turn it into words.)");
+    this.say(this.told ? "Listening… speak now." : "Listening… speak now. (Chrome sends what you say to Google to turn it into words.)");
     this.told = true;
-    let final = "";
     rec.onresult = (e) => {
-      let words = "";
-      for (const r of e.results) { words += r[0].transcript; if (r.isFinal) final = words; }
-      this.say("Heard: " + words);
+      let all = "", final = "";
+      for (const r of e.results) { all += r[0].transcript; if (r.isFinal) final += r[0].transcript; }
+      this.heard = all.trim();
+      this.final = final.trim();
+      this.say("Heard: " + this.heard);
+      // A click (not a hold): stop a moment after he stops talking.
+      clearTimeout(this.quiet);
+      if (!this.holding) this.quiet = setTimeout(() => this.finish(), 1400);
     };
     rec.onerror = (e) => {
-      const why = { "not-allowed": "The microphone is blocked for this page. Click the icon at the left of the address and allow the microphone.",
-                    "service-not-allowed": "Speech to words is not allowed here. It works on the practice page in Chrome.",
-                    "no-speech": "I didn't hear anything.", "audio-capture": "No microphone was found.",
-                    "network": "Speech to words needs the internet, and it couldn't reach it." }[e.error];
-      this.say(why || "Listening stopped: " + e.error);
-      final = "";
+      if (e.error === "aborted") return;
+      this.error = e.error;
+      const why = { "not-allowed": "The microphone is blocked. In Chrome: click the icon at the left of the address, set Microphone to Allow, and reload. On the Mac: System Settings → Privacy & Security → Microphone → turn on Google Chrome.",
+                    "service-not-allowed": "Chrome's speech service isn't allowed here. Use the practice page in Google Chrome (not Brave, Arc or Edge).",
+                    "no-speech": "I didn't hear anything. Try again, a little closer to the microphone.",
+                    "audio-capture": "No microphone was found, or another app is using it.",
+                    "network": "Chrome's speech service couldn't be reached. It needs Google Chrome itself (other browsers built on Chrome don't have it) and an internet connection that allows Google's speech service.",
+                    "language-not-supported": "Chrome can't do English speech here." }[e.error];
+      this.say((why || "Listening stopped") + ` (${e.error})`, "bad");
     };
     rec.onend = () => {
+      const quick = performance.now() - this.startedAt < 1200;
+      // Chrome sometimes ends by itself while he is still holding: start again, unless something went wrong.
+      if (this.holding && !this.error && !quick && this.rec === rec && !this.stopping) { try { rec.start(); return; } catch (e) { /* fall through */ } }
       this.rec = null;
-      $("talk-go").classList.remove("on");
-      $("talk-go").textContent = "Talk";
-      if (final.trim()) this.handle(final.trim());
+      this.stopping = false;
+      clearTimeout(this.quiet);
+      clearTimeout(this.limit);
+      this.show(false);
+      const words = (this.final || this.heard).trim();
+      if (words) this.handle(words);
+      else if (!this.error) this.say(quick ? "Listening stopped right away, without saying why. Is this Google Chrome? Try holding Talk while you speak." : "I didn't hear anything.", quick ? "bad" : "");
     };
-    try { rec.start(); } catch (e) { this.rec = null; this.say("Couldn't start listening: " + e.message); }
+    try { rec.start(); } catch (e) { this.rec = null; this.show(false); this.say("Couldn't start listening: " + e.message, "bad"); return; }
+    this.limit = setTimeout(() => this.finish(), hold ? 30000 : 12000);
   },
 
-  // From the keyboard: the lowest key or the sustain pedal starts listening. True when the message was used here.
+  // Stop listening and use what was heard.
+  finish() {
+    if (!this.rec) return;
+    this.holding = false;
+    this.stopping = true;
+    try { this.rec.stop(); } catch (e) { /* already stopped */ }
+  },
+
+  // Let go of the button, key or pedal.
+  release() {
+    if (!this.holding) return;
+    // A press shorter than half a second was a click: keep listening until he pauses.
+    if (performance.now() - this.startedAt < 500) { this.holding = false; return; }
+    setTimeout(() => this.finish(), 300);       // the last word is often still on its way
+  },
+
+  show(on) {
+    $("talk-go").classList.toggle("on", on);
+    $("talk-go").textContent = on ? "Listening…" : "Talk";
+  },
+
+  // From the keyboard: the lowest key or the sustain pedal, held while talking. True when the message was used here.
   fromKeys(status, number, value) {
     const kind = status & 0xf0;
     const key = this.trigger === "key" || this.trigger === "both";
     const pedal = this.trigger === "pedal" || this.trigger === "both";
     if (key && number === this.LOW_KEY && (kind === 0x90 || kind === 0x80)) {
-      if (kind === 0x90 && value > 0) this.start();
+      if (kind === 0x90 && value > 0) this.start(true); else this.release();
       return true;                     // not a played note
     }
     if (pedal && kind === 0xb0 && number === 64) {
-      if (value >= 64 && !this.pedalDown) { this.pedalDown = true; this.start(); }
-      if (value < 64) this.pedalDown = false;
+      if (value >= 64 && !this.pedalDown) { this.pedalDown = true; this.start(true); }
+      if (value < 64 && this.pedalDown) { this.pedalDown = false; this.release(); }
       return true;
     }
     return false;
   },
 
-  say(text) { status(text); },
+  say(text, kind) { status(text, kind); },
 
   // ---------------------------------------------------------------- understanding him
 
@@ -296,6 +356,11 @@ hooks.midiFirst = (status, number, value) => Talk.fromKeys(status, number, value
     Talk.trigger = $("talk-trigger").value;
     try { localStorage.setItem("arranger.talk", Talk.trigger); } catch (e) { /* no storage here */ }
   });
-  $("talk-go").addEventListener("click", () => Talk.start());
+  // Hold to talk, or click: pointer down starts, pointer up lets go (a short press counts as a click).
+  const b = $("talk-go");
+  b.addEventListener("pointerdown", (e) => { if (e.button !== 0) return; e.preventDefault(); b.setPointerCapture(e.pointerId); Talk.start(true); });
+  b.addEventListener("pointerup", () => Talk.release());
+  b.addEventListener("pointercancel", () => Talk.release());
+  b.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); Talk.start(false); } });
   if (!Talk.available()) { $("talk-go").disabled = true; $("talk-go").title = "This browser can't turn speech into words. Use Chrome."; }
 })();
