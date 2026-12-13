@@ -198,6 +198,7 @@ async function boot() {
       state.meta = saved.meta || state.meta;
       state.moves = saved.moves || [];
       state.shelf.song = saved.song || null;
+      state.scoreAsset = saved.asset || null;
       state.zip = saved.zip || null;
       drawZipVersions();
     } else {
@@ -344,6 +345,7 @@ function drawZipVersions() {
 // ---------------------------------------------------------------- the Original
 
 async function openOriginal(bytes, filename, remember = true) {
+  state.scoreAsset = null;          // set again by whoever opened it from the shelf
   status("Reading " + filename + "…", "busy");
   await tick();
   let info;
@@ -404,7 +406,7 @@ function lastLine(e) {
 }
 
 function remember_() {
-  store.set("session", { bytes: state.bytes, midi: state.midi, filename: state.filename, meta: state.meta, moves: state.moves, song: state.shelf.song, zip: state.zip });
+  store.set("session", { bytes: state.bytes, midi: state.midi, filename: state.filename, meta: state.meta, moves: state.moves, song: state.shelf.song, zip: state.zip, asset: state.scoreAsset || null });
   shelfSaveSoon();
 }
 
@@ -1673,6 +1675,7 @@ async function setUpShelf() {
     state.shelf.songs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     drawShelf();
     if (!state.shelf.relinkTried) { state.shelf.relinkTried = true; relink(); }
+    if (state.shelf.song) newestScore();          // the list may arrive after the song was reopened from this browser
   }, (e) => {
     clearTimeout(late);
     $("shelf-now").textContent = "The shelf cannot be reached: " + ((e && e.message) || e);
@@ -1703,7 +1706,7 @@ async function setUpShelf() {
 
 // The page remembers which shelf song is open, so a reload opens it as the shelf's (its practice kept there).
 function rememberLink() {
-  store.set("session", { bytes: state.bytes, midi: state.midi, filename: state.filename, meta: state.meta, moves: state.moves, song: state.shelf.song, zip: state.zip });
+  store.set("session", { bytes: state.bytes, midi: state.midi, filename: state.filename, meta: state.meta, moves: state.moves, song: state.shelf.song, zip: state.zip, asset: state.scoreAsset || null });
 }
 
 // A song open as a plain file (from a zip, or after a reload that lost the link: Dec 12) that is on the shelf
@@ -1748,7 +1751,44 @@ async function adoptLocalPractice(songId) {
 
 // The song open in this browser may have been changed on another computer since. Its working copy on the shelf
 // is the newest, so the cards are taken from there.
+// The song's score may have been changed on the shelf (a new file with words, say). The page keeps the score it
+// opened in this browser, so it is fetched again when the shelf's is a different file. The cards stay.
+async function newestScore() {
+  if (state.shelf.fetchingScore) return false;
+  state.shelf.fetchingScore = true;
+  try { return await newestScoreNow(); } finally { state.shelf.fetchingScore = false; }
+}
+
+async function newestScoreNow() {
+  const song = currentSong();
+  if (!song || !song.score || !state.info) return false;
+  const want = song.score.asset;
+  if (state.scoreAsset === want) return false;
+  if (!state.scoreAsset && state.bytes && state.bytes.length === song.score.size && state.filename === song.score.name) {
+    state.scoreAsset = want;            // the same file, opened before the page kept track of which
+    return false;
+  }
+  const songId = state.shelf.song, moves = state.moves, meta = state.meta;
+  try {
+    const bytes = await shelfFetch(song.score);
+    // The link to the shelf stays: the cards are the same, so a save while this happens changes nothing.
+    await openOriginal(bytes, song.score.name, false);
+    state.scoreAsset = want;
+    state.moves = moves;
+    state.meta = meta;
+    state.shelf.song = songId;
+    await run();
+    await store.set("session", { bytes: state.bytes, midi: state.midi, filename: state.filename, meta: state.meta, moves: state.moves, song: songId, zip: state.zip, asset: want });
+    status("Brought in the newest score of this song from your shelf.");
+    return true;
+  } catch (e) {
+    state.shelf.song = songId;
+    return false;
+  }
+}
+
 async function newestWorkingCopy() {
+  await newestScore();
   const draft = state.shelf.versions.find((v) => v.id === "draft");
   if (!draft || !state.info) return;
   try {
@@ -1764,7 +1804,7 @@ async function newestWorkingCopy() {
     state.shelf.song = songId;
     state.shelf.version = "draft";
     state.shelf.saved = draft.updated || draft.created;
-    store.set("session", { bytes: state.bytes, midi: state.midi, filename: state.filename, meta: state.meta, moves: state.moves, song: songId, zip: state.zip });
+    rememberLink();
     status("Brought in the newest working copy of this song from your shelf.");
   } catch (e) { /* keep what is here */ }
 }
@@ -1860,6 +1900,7 @@ async function openFromShelf(songId, versionId) {
     const midi = song.midi ? await shelfFetch(song.midi) : null;
     state.shelf.song = null;   // nothing is saved while the song is being opened
     await openOriginal(score, song.score.name, false);
+    state.scoreAsset = song.score.asset;
     if (midi) addMidi(midi, false);
     state.meta = version.meta || state.meta;
     state.moves = await versionMoves(version);
@@ -1869,7 +1910,7 @@ async function openFromShelf(songId, versionId) {
     state.shelf.version = versionId;
     state.shelf.saved = version.updated || version.created;
     await adoptLocalPractice(songId);
-    store.set("session", { bytes: state.bytes, midi: state.midi, filename: state.filename, meta: state.meta, moves: state.moves, song: songId });
+    store.set("session", { bytes: state.bytes, midi: state.midi, filename: state.filename, meta: state.meta, moves: state.moves, song: songId, asset: state.scoreAsset || null });
     await run();
     // A kept version opened becomes the working copy, so changes to it never touch the version itself.
     if (versionId !== "draft") shelfSaveSoon(0);
