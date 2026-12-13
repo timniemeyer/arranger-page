@@ -223,6 +223,13 @@ const Talk = {
     if (/^(?:the )?lead sheet$/.test(c)) return () => T.view("lead", "practice", "the lead sheet");
     if (/^(?:the )?full score$/.test(c)) return () => T.view("full", null, "the full score");
     if (/^sing(?: and play)?$|^let me sing$/.test(c)) return () => T.view("sing", "practice", "sing and play");
+    if (/^(?:the )?(?:simplest|simple|easiest) bass(?: while i sing)?$|^just (?:the )?bass notes$/.test(c)) return () => T.view($("view").value === "sing" ? "sing" : "lead", null, "left hand: bass notes only, held", { "lead-pattern": "roots" });
+    if ((m = c.match(/^(?:keep |use )?(?:my arrangement|mine) (?:in |for )?bars? (\d+)(?: (?:to|through|-) (\d+))?$|^keep bars? (\d+)(?: (?:to|through|-) (\d+))? mine$/))) {
+      const a = +(m[1] || m[3]), b = +(m[2] || m[4] || a);
+      return () => { const now = $("sing-mine-bars").value.trim(); $("sing-mine-bars").value = (now ? now + ", " : "") + (a === b ? a : `${a}-${b}`); return T.view("sing", null, `my arrangement also in bar${a === b ? " " + a : "s " + a + "–" + b}`); };
+    }
+    if (/^(?:my arrangement where nobody sings|keep my intro)$/.test(c)) return () => { $("sing-mine").checked = true; return T.view("sing", null, "my arrangement where nobody sings"); };
+    if (/^(?:comping everywhere|no arrangement|just comping)$/.test(c)) return () => { $("sing-mine").checked = false; $("sing-mine-bars").value = ""; return T.view("sing", null, "comping everywhere"); };
     if (/^(?:the )?songbook$|^(?:just )?(?:the )?(?:chords|chord names) and words(?: only)?$/.test(c)) return () => { T.check("sing-songbook", true); return T.view("sing", "practice", "chord names and words only"); };
     if (/^(?:play the tune|guide on|with the tune)$/.test(c)) return () => T.check("sing-guide", true, "the tune played quietly");
     if (/^(?:no tune|guide off|without the tune)$/.test(c)) return () => T.check("sing-guide", false, "no guide tune");
@@ -289,7 +296,15 @@ const Talk = {
     const choices = {};
     if (i.solo_step) choices["solo-step"] = i.solo_step;
     if (i.left_hand) choices["lead-pattern"] = i.left_hand;
-    if (i.show || Object.keys(choices).length) did.push(await this.view(i.show || $("view").value, null, `showing ${i.show || $("view").value}`, choices));
+    if (i.sing_right_hand) choices["sing-right"] = i.sing_right_hand;
+    if (i.sing_key !== undefined) choices["sing-key"] = Math.max(-6, Math.min(6, i.sing_key));
+    for (const [k, id] of [["sing_my_arrangement", "sing-mine"], ["sing_guide", "sing-guide"], ["sing_songbook", "sing-songbook"]]) {
+      if (i[k] !== undefined) { $(id).checked = !!i[k]; did.push(`${id.replace("sing-", "")} ${i[k] ? "on" : "off"}`); }
+    }
+    if (i.sing_my_bars !== undefined) { $("sing-mine-bars").value = String(i.sing_my_bars); did.push(`my arrangement also in bars ${i.sing_my_bars || "(none)"}`); }
+    const singing = Object.keys(i).some((k) => k.startsWith("sing_"));
+    if (singing && !i.show && $("view").value !== "sing") i.show = "sing";
+    if (i.show || Object.keys(choices).length || singing) did.push(await this.view(i.show || $("view").value, null, `showing ${i.show || $("view").value}`, choices));
     if (i.section) {
       const s = this.section(String(i.section).toLowerCase().replace(/\s+(\d+)$/, ""), null, (String(i.section).match(/(\d+)$/) || [])[1]);
       if (!s) return `There is no section called "${i.section}". Sections: ${this.sections().map((x) => x.name).join(", ") || "none"}.`;

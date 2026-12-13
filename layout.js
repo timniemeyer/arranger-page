@@ -9,7 +9,7 @@
 // mode too. Loaded last: uses app.js, lead.js and session.js.
 "use strict";
 
-const LAYOUT_MODES = { practice: ["full", "lead", "sing"], improvise: ["solo", "scale"], arrange: ["full"] };
+const LAYOUT_MODES = { practice: ["full", "lead", "sing"], improvise: ["solo", "scale"], arrange: ["full", "sing"] };
 const VIEW_WORDS = {
   full: ["Full score", "Your arrangement, both hands"],
   lead: ["Lead sheet", "The tune, the chord names and a left-hand pattern"],
@@ -39,7 +39,7 @@ async function setMode(mode) {
   layoutRemember();
   const view = $("view").value;
   if (!LAYOUT_MODES[mode].includes(view)) {
-    const want = mode === "arrange" ? "full" : layout.last[mode] || LAYOUT_MODES[mode][0];
+    const want = mode === "arrange" ? "full" : layout.last[mode] || LAYOUT_MODES[mode][0];   // Sing and play stays put
     if (!(await setView(want)) && want !== "full") await setView("full");
   }
   drawChoices();
@@ -54,7 +54,7 @@ function drawMode() {
 function drawChoices() {
   const box = $("view-choices");
   box.after($("lead-opts"));          // out of the list first: redrawing it would drop it
-  const views = layout.mode === "arrange" ? [] : LAYOUT_MODES[layout.mode];
+  const views = LAYOUT_MODES[layout.mode];
   const now = $("view").value;
   box.replaceChildren(...views.map((v) => {
     const b = el("button", { type: "button", class: "choice" + (v === now ? " on" : ""), "aria-pressed": String(v === now),
