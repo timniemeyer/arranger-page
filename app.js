@@ -1451,6 +1451,10 @@ function askTools(moves) {
   };
   const bars = { first: { type: "integer", description: "First bar, counting from 1" }, last: { type: "integer", description: "Last bar; leave out for one bar" } };
   return [
+    ...($("view").value === "sing" ? [{ name: "look_at_sing_and_play",
+      description: "What Sing and play plays in some bars: the notes Tim sees and plays there now (its comping, his own bars, and his Change Sing and play cards), in the key chosen. Use this, not look_at_bars, for requests about Sing and play.",
+      inputSchema: { type: "object", properties: { first: { type: "integer" }, last: { type: "integer" } }, required: ["first"] },
+      execute: safely((i) => state.web.ask_look_sing(Number(i.first), Number(i.last ?? i.first))) }] : []),
     { name: "look_at_bars",
       description: "Show what the two hands play now in some bars (at most 8 at a time), voice by voice, with the chord symbols there.",
       inputSchema: { type: "object", properties: bars, required: ["first"] },
@@ -1495,6 +1499,12 @@ function askTools(moves) {
 function whatChanged(tried) {
   const hand = (name, h) => h.how_many ? `${name} hand: bar${h.how_many === 1 ? "" : "s"} ${h.bars_changed}.` : `${name} hand: no change.`;
   const parts = [hand("Right", tried.right), hand("Left", tried.left)];
+  const sung = tried.sing_and_play;
+  if (sung && !sung.error) {
+    // In Sing and play, say which of the two changed: the sing-along, or Tim's own arrangement.
+    parts[0] = "Your arrangement: " + parts[0];
+    parts.unshift(sung.bars_changed === "none" ? "Sing and play: no change." : `Sing and play: bar${sung.bars_changed.includes(",") ? "s" : ""} ${sung.bars_changed}.`);
+  }
   if (tried.chords_changed) parts.push("Chord symbols changed.");
   if (tried.sections_changed) parts.push("Section names changed.");
   return parts.join(" ");
