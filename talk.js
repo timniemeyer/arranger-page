@@ -298,7 +298,7 @@ const Talk = {
     if (i.left_hand) choices["lead-pattern"] = i.left_hand;
     if (i.sing_right_hand) choices["sing-right"] = i.sing_right_hand;
     if (i.sing_key !== undefined) choices["sing-key"] = Math.max(-6, Math.min(6, i.sing_key));
-    for (const [k, id] of [["sing_my_arrangement", "sing-mine"], ["sing_guide", "sing-guide"], ["sing_songbook", "sing-songbook"]]) {
+    for (const [k, id] of [["sing_hold_pushes", "sing-hold"], ["sing_my_arrangement", "sing-mine"], ["sing_guide", "sing-guide"], ["sing_songbook", "sing-songbook"]]) {
       if (i[k] !== undefined) { $(id).checked = !!i[k]; did.push(`${id.replace("sing-", "")} ${i[k] ? "on" : "off"}`); }
     }
     if (i.sing_my_bars !== undefined) { $("sing-mine-bars").value = String(i.sing_my_bars); did.push(`my arrangement also in bars ${i.sing_my_bars || "(none)"}`); }

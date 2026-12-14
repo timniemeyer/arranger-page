@@ -1490,6 +1490,7 @@ function askTools(moves) {
         sing_my_bars: { type: "string", description: "sing and play: more bars to play from Tim's own arrangement, like \"1-4, 36-39\"; an empty string clears them" },
         sing_guide: { type: "boolean", description: "sing and play: play the tune quietly as a guide" },
         sing_songbook: { type: "boolean", description: "sing and play: chord names and words only" },
+        sing_hold_pushes: { type: "boolean", description: "sing and play: a chord that comes in on the last eighth before a bar line is held over the bar line (tied), not struck again on beat 1" },
         start: { type: "string", enum: ["play", "listen", "wait"], description: "start once you have answered: play along, the page plays it for Tim to hear, or wait for Tim's notes" },
       } },
       execute: safely((i) => Talk.setUp(i)) }] : []),
