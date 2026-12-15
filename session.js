@@ -59,13 +59,15 @@ async function enterPart(i) {
     say = "Play the scale with the click, one hand and then both. Slow enough to keep every note even. Press Play.";
   } else if (part === "comp") {
     const pattern = $("lead-pattern").value === "roots" ? "root_fifth" : $("lead-pattern").value;
-    await setView("lead", { "lead-pattern": pattern });
+    // The Accompaniment with this left-hand pattern; the page plays the tune (as a guide) and the right hand.
+    $("sing-guide").checked = true;
+    await setView("sing", { "lead-pattern": pattern });
     s.loopBars = loopRange(state.result);
     setBars(s.loopBars.from, s.loopBars.to, true);
-    setHear("right");            // the page plays the tune; the left hand is yours, and is what is listened to
-    say = `The left hand alone, bars ${s.loopBars.from} to ${s.loopBars.to}, over and over. The page plays the tune. Keep going until you can look away from your hand.`;
+    setHear("right");            // the page plays the right hand and the tune; the left hand is yours, and is what is listened to
+    say = `The left hand alone, bars ${s.loopBars.from} to ${s.loopBars.to}, over and over. The page plays the tune and the right hand. Keep going until you can look away from your hand.`;
   } else if (part === "tune") {
-    await setView(state.arranged && !state.arranged.empty ? "full" : "lead");
+    await setView(state.arranged && !state.arranged.empty ? "full" : "sing");
     setHear("none");
     setBars(1, "", false);
     say = "The song itself. Start with the trouble spots, then learn a new bit, then play it through once.";

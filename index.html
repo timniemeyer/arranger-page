@@ -164,10 +164,9 @@
     <section id="what-section" data-modes="practice improvise arrange">
       <h2>What to play</h2>
       <div id="view-choices"></div>
-      <select id="view" hidden aria-label="What the score shows" title="The full score is the arrangement the recipe makes. The lead sheet is the tune, the chord names and a left-hand pattern: what you build your own arrangement from. The solo loop is the left-hand pattern with the right hand free to improvise. The scale is the scale of this song's key, to warm up on.">
-        <option value="full">the full score</option>
-        <option value="lead">the lead sheet</option>
-        <option value="sing">sing and play</option>
+      <select id="view" hidden aria-label="What the score shows" title="The Instrumental is the arrangement the recipe makes: the piano plays everything. The Accompaniment is for singing: the piano plays chords and bass. The solo loop is the left-hand pattern with the right hand free to improvise. The scale is the scale of this song's key, to warm up on.">
+        <option value="full">the Instrumental</option>
+        <option value="sing">the Accompaniment</option>
         <option value="solo">the solo loop</option>
         <option value="scale">the scale</option>
       </select>
@@ -186,8 +185,8 @@
           <option value="-6">down 6</option><option value="-5">down 5</option><option value="-4">down 4</option><option value="-3">down 3</option><option value="-2">down 2</option><option value="-1">down 1</option>
           <option value="0" selected>as written</option>
           <option value="1">up 1</option><option value="2">up 2</option><option value="3">up 3</option><option value="4">up 4</option><option value="5">up 5</option><option value="6">up 6</option></select></label>
-        <label class="for-sing" title="Where nobody sings (the intro, the breaks, the ending), play your own arrangement instead of the comping, so the song stays recognizable."><input type="checkbox" id="sing-mine" checked> My arrangement where nobody sings</label>
-        <label class="for-sing" title="Bars where you want your own arrangement too, for example 1-4, 36. Bars are counted as the page counts them, repeats played out.">and in bars <input type="text" id="sing-mine-bars" size="10" placeholder="e.g. 36-39"></label>
+        <label class="for-sing" title="Where nobody sings (the intro, the breaks, the ending), play the Instrumental instead of the comping, so the song stays recognizable."><input type="checkbox" id="sing-mine" checked> The Instrumental where nobody sings</label>
+        <label class="for-sing" title="Bars where you want the Instrumental too, for example 1-4, 36. Bars are counted as the page counts them, repeats played out.">and in bars <input type="text" id="sing-mine-bars" size="10" placeholder="e.g. 36-39"></label>
         <label class="for-sing" title="A chord that comes in early, on the last eighth before a bar line, is held over the bar line instead of being played again on beat 1."><input type="checkbox" id="sing-hold" checked> Hold pushed chords over the bar line</label>
         <label class="for-sing" title="The page plays the tune quietly while you sing, as a guide. Untick it once you know the tune."><input type="checkbox" id="sing-guide"> Play the tune quietly</label>
         <label class="for-sing" title="Only the chord names and the words, like a guitar songbook. The page still listens to both hands."><input type="checkbox" id="sing-songbook"> Chord names and words only</label>
@@ -266,7 +265,7 @@
       <h2>Try it in a style</h2>
       <div class="row">
         <select id="style-pick" aria-label="Style"></select>
-        <button class="btn" id="style-go" type="button" disabled>Make versions</button>
+        <button class="btn" id="style-go" type="button" disabled>Make Instrumental versions</button>
       </div>
       <label class="field" for="style-where"><span>In these sections</span>
         <input type="text" id="style-where" placeholder="the whole song"></label>

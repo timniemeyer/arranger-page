@@ -60,7 +60,8 @@ hooks.info = () => {
   $("sing-mine-bars").value = kept.mineBars || "";
   $("sing-hold").checked = "hold" in kept ? !!kept.hold : true;
   $("lead-written").checked = "written" in kept ? !!kept.written : true;
-  $("view").value = ["lead", "sing", "solo", "scale"].includes(kept.view) ? kept.view : "full";
+  // The lead sheet is gone: a song last shown as one opens as the Accompaniment (the tune and a left-hand pattern).
+  $("view").value = kept.view === "lead" ? "sing" : ["sing", "solo", "scale"].includes(kept.view) ? kept.view : "full";
   leadShowChoices();
 };
 
@@ -86,7 +87,7 @@ hooks.lead = () => {
     const key = Number($("sing-key").value) || 0;
     return { kind: "sing", melody: $("lead-melody").value, right, pattern, bass: c.bass, key, songbook: $("sing-songbook").checked,
              mine: $("sing-mine").checked, mine_bars: $("sing-mine-bars").value, hold: $("sing-hold").checked,
-             subtitle: "Sing and play. " + ($("sing-songbook").checked ? "Chord names and words only" : "Right hand: " + rwords + ". Left hand: " + words)
+             subtitle: "Accompaniment. " + ($("sing-songbook").checked ? "Chord names and words only" : "Right hand: " + rwords + ". Left hand: " + words)
                        + (key ? `. Key: ${key > 0 ? "up" : "down"} ${Math.abs(key)}` : "") };
   }
   return {

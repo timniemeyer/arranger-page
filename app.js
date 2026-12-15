@@ -1452,7 +1452,7 @@ function askTools(moves) {
   const bars = { first: { type: "integer", description: "First bar, counting from 1" }, last: { type: "integer", description: "Last bar; leave out for one bar" } };
   return [
     ...($("view").value === "sing" ? [{ name: "look_at_sing_and_play",
-      description: "What Sing and play plays in some bars: the notes Tim sees and plays there now (its comping, his own bars, and his Change Sing and play cards), in the key chosen. Use this, not look_at_bars, for requests about Sing and play.",
+      description: "What the Accompaniment plays in some bars: the notes Tim sees and plays there now (its comping, the Instrumental's bars it uses, and its own cards), in the key chosen. Use this, not look_at_bars, for requests about the Accompaniment.",
       inputSchema: { type: "object", properties: { first: { type: "integer" }, last: { type: "integer" } }, required: ["first"] },
       execute: safely((i) => state.web.ask_look_sing(Number(i.first), Number(i.last ?? i.first))) }] : []),
     { name: "look_at_bars",
@@ -1475,7 +1475,7 @@ function askTools(moves) {
       description: "Set up the page for playing, practising or improvising, at once: what to show, which bars, loop, speed, hands, click and so on. Give only what Tim asked for. It does not change the arrangement.",
       inputSchema: { type: "object", properties: {
         mode: { type: "string", enum: ["practice", "improvise", "arrange"] },
-        show: { type: "string", enum: ["full", "lead", "sing", "solo", "scale"], description: "full score, lead sheet, sing and play (Tim sings, both hands accompany), solo loop (improvising), or the scale" },
+        show: { type: "string", enum: ["full", "sing", "solo", "scale"], description: "full: the Instrumental (the piano plays everything); sing: the Accompaniment (Tim sings, the piano plays chords and bass); solo: the solo loop (improvising); scale: the scale" },
         first_bar: { type: "integer" }, last_bar: { type: "integer", description: "leave out to play to the end" },
         section: { type: "string", description: "a section name from the brief, instead of bars" },
         loop: { type: "boolean" }, speed: { type: "integer", description: "percent, 25 to 110" },
@@ -1502,10 +1502,10 @@ function whatChanged(tried) {
   const parts = [hand("Right", tried.right), hand("Left", tried.left)];
   const sung = tried.sing_and_play;
   if (sung && !sung.error) {
-    // In Sing and play, say which of the two changed: the sing-along, or Tim's own arrangement.
-    parts[0] = "Your arrangement: " + parts[0];
-    parts.unshift(sung.bars_changed === "none" ? "Sing and play: no change." : `Sing and play: bar${sung.bars_changed.includes(",") ? "s" : ""} ${sung.bars_changed}.`);
-  }
+    // With the Accompaniment showing, say which of the two versions changed.
+    parts[0] = "Instrumental: " + parts[0];
+    parts.unshift(sung.bars_changed === "none" ? "Accompaniment: no change." : `Accompaniment: bar${sung.bars_changed.includes(",") ? "s" : ""} ${sung.bars_changed}.`);
+  } else parts[0] = "Instrumental: " + parts[0];
   if (tried.chords_changed) parts.push("Chord symbols changed.");
   if (tried.sections_changed) parts.push("Section names changed.");
   return parts.join(" ");
@@ -2102,8 +2102,21 @@ $("song-download").addEventListener("click", downloadHere);
 
 const styleState = { song: null, versions: [], open: null };
 
+// A style goes to the version showing: the Instrumental, or the Accompaniment (its cards then change only the
+// Accompaniment). A solo is for the Instrumental only.
+const styleTarget = () => ($("view").value === "sing" ? "accompaniment" : "instrumental");
+function drawStyleTarget() {
+  const acc = styleTarget() === "accompaniment";
+  $("style-go").textContent = acc ? "Make Accompaniment versions" : "Make Instrumental versions";
+  $("style-solo").closest("label").hidden = acc;
+  $("style-note").textContent = acc
+    ? "Two or three versions of the Accompaniment in a style, easiest first. The Instrumental is not changed."
+    : "Two or three versions of the Instrumental in a style, easiest first. The song's own riffs and bass figures stay. The Accompaniment is not changed.";
+}
+
 function refreshStyles() {
   if (!state.web || !state.info) return;
+  drawStyleTarget();
   const pick = $("style-pick");
   if (!pick.options.length) {
     for (const [key, title] of JSON.parse(state.web.style_list())) pick.append(el("option", { value: key, text: title }));
@@ -2154,7 +2167,8 @@ async function makeStyles() {
   await tick();
   let made;
   try {
-    made = JSON.parse(state.web.style_versions(JSON.stringify(state.moves), style, JSON.stringify(typed), solo));
+    const target = styleTarget();
+    made = JSON.parse(state.web.style_versions(JSON.stringify(state.moves), style, JSON.stringify(typed), target === "accompaniment" ? "" : solo, target));
   } catch (e) {
     status("Could not make the versions: " + lastLine(e), "bad");
     return;

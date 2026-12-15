@@ -220,10 +220,10 @@ const Talk = {
       const mode = m[1].startsWith("practi") ? "practice" : m[1].startsWith("improvi") ? "improvise" : "arrange";
       return async () => { await setMode(mode); return mode; };
     }
-    if (/^(?:the )?lead sheet$/.test(c)) return () => T.view("lead", "practice", "the lead sheet");
-    if (/^(?:the )?full score$/.test(c)) return () => T.view("full", null, "the full score");
+    if (/^(?:the )?(?:accompaniment|lead sheet|sing and play|sing along)$/.test(c)) return () => T.view("sing", null, "the Accompaniment");
+    if (/^(?:the )?(?:instrumental|full score|my arrangement)$/.test(c)) return () => T.view("full", null, "the Instrumental");
     if (/^sing(?: and play)?$|^let me sing$/.test(c)) return () => T.view("sing", "practice", "sing and play");
-    if (/^(?:the )?(?:simplest|simple|easiest) bass(?: while i sing)?$|^just (?:the )?bass notes$/.test(c)) return () => T.view($("view").value === "sing" ? "sing" : "lead", null, "left hand: bass notes only, held", { "lead-pattern": "roots" });
+    if (/^(?:the )?(?:simplest|simple|easiest) bass(?: while i sing)?$|^just (?:the )?bass notes$/.test(c)) return () => T.view("sing", null, "left hand: bass notes only, held", { "lead-pattern": "roots" });
     if ((m = c.match(/^(?:keep |use )?(?:my arrangement|mine) (?:in |for )?bars? (\d+)(?: (?:to|through|-) (\d+))?$|^keep bars? (\d+)(?: (?:to|through|-) (\d+))? mine$/))) {
       const a = +(m[1] || m[3]), b = +(m[2] || m[4] || a);
       return () => { const now = $("sing-mine-bars").value.trim(); $("sing-mine-bars").value = (now ? now + ", " : "") + (a === b ? a : `${a}-${b}`); return T.view("sing", null, `my arrangement also in bar${a === b ? " " + a : "s " + a + "–" + b}`); };
@@ -246,7 +246,7 @@ const Talk = {
     }
     // A left-hand pattern by its name.
     const pat = [...$("lead-pattern").options].find((o) => o.textContent && (c === o.textContent.toLowerCase() || c.replace(/^(?:left hand )?/, "") === o.textContent.toLowerCase().split(":")[0]));
-    if (pat) return () => T.view($("view").value === "solo" ? "solo" : "lead", null, `left hand: ${pat.textContent}`, { "lead-pattern": pat.value });
+    if (pat) return () => T.view($("view").value === "solo" ? "solo" : "sing", null, `left hand: ${pat.textContent}`, { "lead-pattern": pat.value });
     // A session.
     if ((m = c.match(/^(?:start )?(?:a )?(\d+)(?: |-)?minutes?(?: session)?$|^i have (\d+) minutes$/))) {
       const n = +(m[1] || m[2]);

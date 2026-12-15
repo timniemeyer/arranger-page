@@ -109,7 +109,23 @@ const Listen = (() => {
     // How each bar went wrong, note by note. A written note that was not struck and a stray key struck close to
     // it in time are one slip: that key was played in its place.
     const slips = [];
+    // First: the right key, struck too late or too early to count (outside the window, within a beat). That is
+    // one slip, "late" or "early", not a note left out and an extra one.
     for (const miss of missing) {
+      let best = null;
+      for (const x of extras) {
+        if (x.paired || x.pitch !== miss.pitch) continue;
+        const d = Math.abs(x.q - miss.q) * spq;
+        if (d <= beatSec(miss.bar) && (!best || d < best.d)) best = { x, d };
+      }
+      if (best) {
+        best.x.paired = true;
+        miss.done = true;
+        slips.push({ bar: miss.bar, q: miss.q, written: miss.pitch, played: miss.pitch, when: best.x.q > miss.q ? "late" : "early" });
+      }
+    }
+    for (const miss of missing) {
+      if (miss.done) continue;
       const w = windowSec(miss.bar);
       let best = null;
       for (const x of extras) {
@@ -355,6 +371,7 @@ const Listen = (() => {
     const where = "beat " + (Math.floor((sl.q - start) / pulse + 1e-6) + 1);
     if (sl.written === null) return `${where}: an extra ${pitchName(sl.played)}`;
     if (sl.played === null) return `${where}: ${pitchName(sl.written)} left out`;
+    if (sl.when) return `${where}: ${pitchName(sl.written)} ${sl.when}`;
     const oct = octaveWords(sl.played, sl.written);
     if (oct) return `${where}: ${pitchName(sl.played)} played, the right note ${oct} (${pitchName(sl.written)} is written)`;
     return `${where}: ${pitchName(sl.played)} played where ${pitchName(sl.written)} is written`;

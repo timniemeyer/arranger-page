@@ -1,6 +1,6 @@
 // The page's layout: three modes, the Song menu and the display menu.
 //
-//   Practice   the song itself: today's session, what to play (the full score or the lead sheet), progress
+//   Practice   the song itself: today's session, what to play (the Instrumental or the Accompaniment), progress
 //   Improvise  the solo loop and the scale, with today's session
 //   Arrange    asking for a change, the cards, adding a move, styles
 //
@@ -9,11 +9,12 @@
 // mode too. Loaded last: uses app.js, lead.js and session.js.
 "use strict";
 
-const LAYOUT_MODES = { practice: ["full", "lead", "sing"], improvise: ["solo", "scale"], arrange: ["full", "sing"] };
+// Two versions of each song, the same choice in Practice and in Arrange: the Instrumental (the arrangement, the
+// piano plays everything) and the Accompaniment (Tim sings; the piano plays chords and bass, from Sing and play).
+const LAYOUT_MODES = { practice: ["full", "sing"], improvise: ["solo", "scale"], arrange: ["full", "sing"] };
 const VIEW_WORDS = {
-  full: ["Full score", "Your arrangement, both hands"],
-  lead: ["Lead sheet", "The tune, the chord names and a left-hand pattern"],
-  sing: ["Sing and play", "Sing the tune; both hands accompany"],
+  full: ["Instrumental", "The piano plays everything, tune included"],
+  sing: ["Accompaniment", "You sing; the piano plays chords and bass"],
   solo: ["Solo loop", "Improvise while the left hand comps"],
   scale: ["Scale", "Warm up on the scale of the song's key"],
 };
@@ -39,7 +40,8 @@ async function setMode(mode) {
   layoutRemember();
   const view = $("view").value;
   if (!LAYOUT_MODES[mode].includes(view)) {
-    const want = mode === "arrange" ? "full" : layout.last[mode] || LAYOUT_MODES[mode][0];   // Sing and play stays put
+    // Practice and Arrange share one version: coming from Improvise, the last one used.
+    const want = LAYOUT_MODES[mode].includes(layout.last.practice) ? layout.last.practice : LAYOUT_MODES[mode][0];
     if (!(await setView(want)) && want !== "full") await setView("full");
   }
   drawChoices();
@@ -73,11 +75,12 @@ function drawChoices() {
 hooks.viewChanged = () => {
   const view = $("view").value;
   if (view !== "full") layout.last[modeOfView(view, "practice")] = view;
-  else if (layout.mode === "practice") layout.last.practice = "full";
+  else layout.last.practice = "full";      // one version for Practice and Arrange
   const mode = modeOfView(view, layout.mode);
   if (mode !== layout.mode) { layout.mode = mode; drawMode(); }
   layoutRemember();
   drawChoices();
+  if (typeof drawStyleTarget === "function") drawStyleTarget();
 };
 
 // A song opened: its remembered view may not belong to the mode the page is in.
@@ -85,7 +88,7 @@ const layoutInfoBefore = hooks.info;
 hooks.info = (info) => {
   if (layoutInfoBefore) layoutInfoBefore(info);
   const view = $("view").value;
-  if (layout.mode === "arrange" && view !== "full") { $("view").value = "full"; leadShowChoices(); }
+  if (layout.mode === "arrange" && !LAYOUT_MODES.arrange.includes(view)) { $("view").value = "full"; leadShowChoices(); }
   else layout.mode = modeOfView(view, layout.mode);
   drawMode();
   drawChoices();
